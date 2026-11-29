@@ -4,7 +4,7 @@
 // FinchAlerts.app, or osascript until that's built. It draws nothing, so a layout runs it as an
 // empty floating block, and it never runs a program from render.
 import { View, div } from "gpui-kit";
-import { agents, appHome, checking, exec, focused, hc, setBadge, shared, terminals, window } from "finch";
+import { agents, appHome, checking, exec, focused, hc, settings, shared, terminals, window } from "finch";
 import { loadSettings } from "./settings.js";
 import { alert, escapeMarkup } from "./words.js";
 
@@ -53,9 +53,7 @@ class BetterAlerts extends View {
     this.warned = false;
     this.platform = window()?.platform;
     if (this.platform !== "linux" && this.platform !== "macos") return;
-    const current = agents();
-    this.seen = new Map(current.map((a) => [a.address, a.status]));
-    this.updateBadge(current, new Set(terminals().filter((t) => t?.parent).map((t) => t.address)));
+    this.seen = new Map(agents().map((a) => [a.address, a.status]));
     this.helper = `${appHome()}/mods/better-alerts/bin/FinchAlerts.app`;
     cx.spawn(async (cx) => {
       const { settings, problems } = await loadSettings("better-alerts", DEFAULT_SETTINGS);
@@ -73,7 +71,8 @@ class BetterAlerts extends View {
   check() {
     const current = agents();
     const subAgents = new Set(terminals().filter((t) => t?.parent).map((t) => t.address));
-    this.updateBadge(current, subAgents);
+    // Finch: Settings › Alerts decides for every layout: system notifications at all, and which events.
+    const alerts = settings()?.alerts ?? {};
     const live = new Set();
     for (const a of current) {
       live.add(a.address);
@@ -81,20 +80,11 @@ class BetterAlerts extends View {
       this.seen.set(a.address, a.status);
       if (before === a.status || subAgents.has(a.address)) continue;
       // Only needs-you and finished have a setting, so this also skips every other status.
-      if (!this.settings.alerts[a.status]) continue;
+      if (!this.settings.alerts[a.status] || alerts.system === false || alerts[a.status] === false) continue;
       if (a.status === "done" && (!BUSY.has(before) || looking(a))) continue;
       this.post(a);
     }
     for (const address of this.seen.keys()) if (!live.has(address)) this.seen.delete(address);
-  }
-
-  updateBadge(current, subAgents) {
-    if (this.platform !== "macos") return;
-    const blocked = current.filter((a) => a.status === "blocked" && !subAgents.has(a.address)).length;
-    const badge = blocked ? String(blocked) : null;
-    if (badge === this.badge) return;
-    this.badge = badge;
-    setBadge(badge);
   }
 
   // The agent's screen and recent history, or nothing when it can't be read.

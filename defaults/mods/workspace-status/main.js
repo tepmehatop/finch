@@ -1,6 +1,20 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys } from "finch";
+import { spaces, agents, theme, run, window, keys, shared, openOverlay } from "finch";
+
+// Finch: the bell. New notifications (an agent needed you or finished while you looked
+// elsewhere, and still does) are counted in their color; a click opens the list (mods/inbox).
+function bell(t, list) {
+  const inbox = shared("finch.inbox");
+  const fresh = (Array.isArray(inbox) ? inbox : []).filter((e) => !e.read && list.some((a) => a.address === e.terminal && a.status === e.kind));
+  const kind = fresh.some((e) => e.kind === "blocked") ? "blocked" : fresh.length ? "done" : null;
+  return h_flex().id("inbox-bell").flex_none().gap(4).items_center().cursor_pointer().tooltip("Notifications")
+    .text_color(kind ? t[kind] : t.dim).hover((s) => s.text_color(t.foreground))
+    .on_click(() => openOverlay({ mod: "inbox", kind: "popup", width: 380, height: 460 }))
+    .child(svg("mods/inbox/bell.svg").size(13))
+    .when(fresh.length > 0, (el) => el.child(String(fresh.length)));
+}
+
 
 export default class WorkspaceStatus extends View {
   // The palette key as actually bound, not a hardcoded one; without a
@@ -26,6 +40,7 @@ export default class WorkspaceStatus extends View {
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
         .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} ${needs === 1 ? "needs" : "need"} you`))))
       .child(div().flex_1())
+      .child(bell(t, list))
       .child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(this.hint(t)));
   }
 }

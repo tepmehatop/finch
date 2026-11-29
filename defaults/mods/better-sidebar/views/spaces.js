@@ -17,6 +17,13 @@ import {
   layout,
   checking,
 } from "finch";
+
+// Finch: a soft tint of a status color for a row or tab that needs a look (Settings › Alerts).
+const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
+function attentionDot(t, attention, size = 7) {
+  return div().size(size).flex_none().rounded(size / 2).bg(t[attention])
+    .when(attention === "blocked", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 }));
+}
 import { PRStatusObserver, prPlaceKey, prAppearance } from "../git/pr-status.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { loadSettings, duration } from "../settings.js";
@@ -974,6 +981,7 @@ export class Spaces {
       .justify_center()
       .rounded(8)
       .when(lit, (el) => el.bg(t.selected))
+      .when(!lit && Boolean(w.attention), (el) => el.bg(tint(t[w.attention])))
       .when(!lit, (el) => el.hover((s) => s.bg(t.hover)))
       .when((this.renderFrame?.sort ?? spaceSortOf()).id === "manual" && this.pressed === w.id && this.over !== w.id, (el) =>
         el.opacity(0.5),
@@ -1046,6 +1054,7 @@ export class Spaces {
       .child(
         div().flex_initial().min_w(48).truncate().tooltip(w.name).text_color(t.foreground).child(w.name),
       )
+      .when(Boolean(w.attention), (el) => el.child(attentionDot(t, w.attention)))
       .child(this.branchName(g, w.name, t))
       .child(this.gitTail(g, w.active, t, w));
   }
@@ -1075,6 +1084,7 @@ export class Spaces {
       .justify_center()
       .gap(4)
       .when(w.active, (el) => el.bg(t.raised))
+      .when(!w.active && Boolean(w.attention), (el) => el.bg(tint(t[w.attention])))
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("space.select", { id: w.id }))
       .child(
@@ -1083,7 +1093,8 @@ export class Spaces {
           .child(String(i + 1)),
       )
       .when(Boolean(badge), (el) => el.child(badge))
-      .when(!badge, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))));
+      .when(!badge && Boolean(w.attention), (el) => el.child(attentionDot(t, w.attention, 6)))
+      .when(!badge && !w.attention, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   // Share avatar colors with Finch's own space menus. Do this during data

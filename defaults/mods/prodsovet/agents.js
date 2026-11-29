@@ -78,6 +78,8 @@ function title(tab, l, terminal) {
   const telling = live && !sameId(live, l) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
+// Finch: a soft tint of a status color, for a card that needs a look.
+const soft = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked. It's never done: it reports to its parent, and the parent's done is the news.
@@ -90,7 +92,9 @@ const SORTS = [
   { id: "priority", label: () => L("By urgency", "По срочности"), icon: "clock" },
   { id: "grouped", label: () => L("By space", "По пространствам"), icon: "layers" },
 ];
-const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+// Finch: by space unless the person picks urgency: a list that reorders itself by status
+// makes people lose track of where each session is.
+const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS.find((s) => s.id === "grouped");
 const SECTION = () => ({ 4: L("NEED YOU", "ЖДУТ ТЕБЯ"), 3: L("DONE", "ГОТОВО"), 2: L("WORKING", "РАБОТАЮТ"), 1: L("RESTING", "ОТДЫХАЮТ") });
 const chrome = (name) => assetIcon(name, `mods/workspace-chrome/${name}.svg`);
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
@@ -478,6 +482,9 @@ export class Agents {
         .gap(8)
         .rounded(radius(8))
         .when(a.focused && !agency(), (el) => el.bg(t.selected).when(style("selectionBar"), (e) => e.border_l(2).border_color(own).pl(4)))
+        // Finch: a session that needs you or finished unseen (Settings › Alerts): a soft tint and
+        // a bar in its status color. Cards keep their place; only the look changes.
+        .when(!a.focused && !on && Boolean(a.attention), (el) => el.bg(soft(t[a.attention])).border_l(2).border_color(t[a.attention]).pl(4))
         .when(on && agency(), (el) => (this.rail ? onRail : current)(el, t))
         .when(agency(), (el) => el.relative())
         .cursor_pointer()

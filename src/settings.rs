@@ -375,6 +375,8 @@ pub struct Person {
     /// How big the whole app is drawn (1 = as designed). The zoom keys change it.
     pub zoom: f32,
     pub sounds: Sounds,
+    /// Finch: how agents that need you or finished get your attention.
+    pub alerts: Alerts,
     /// The finch-core to use, when it isn't where Finch looks (core_bin.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub core: Option<String>,
@@ -467,6 +469,7 @@ impl Default for Person {
         Person {
             zoom: 1.0,
             sounds: Sounds::default(),
+            alerts: Alerts::default(),
             core: None,
             font: None,
             font_size: None,
@@ -532,6 +535,54 @@ pub struct Settings {
     pub minimum_contrast: f32,
     pub option_as_alt: OptionAsAlt,
     pub sounds: Sounds,
+    pub alerts: Alerts,
+}
+
+/// Finch: how an agent that needs you (`blocked`) or finished while you weren't
+/// looking (`done`) gets your attention. `blocked` / `done` choose which of the
+/// two count at all; the rest are the ways, each on or off. Sounds stay in `sounds`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alerts {
+    /// An agent needs you: a question, a permission, an error.
+    pub blocked: bool,
+    /// An agent finished while you weren't looking.
+    pub done: bool,
+    /// A dot and a tint on its session, space or tab in the lists.
+    pub highlight: bool,
+    /// A ring around its pane.
+    pub ring: bool,
+    /// A note in the corner of the window.
+    pub toast: bool,
+    /// The number of such agents on the app icon (the Dock; macOS).
+    pub badge: bool,
+    /// While Finch is in the background: the Dock icon bounces (macOS), the
+    /// window's taskbar entry flashes (Linux on X11; Wayland has no such request).
+    pub bounce: bool,
+    /// A system notification (macOS Notification Center, Linux notify-send).
+    pub system: bool,
+}
+
+impl Default for Alerts {
+    fn default() -> Self {
+        Alerts { blocked: true, done: true, highlight: true, ring: true, toast: true, badge: true, bounce: false, system: true }
+    }
+}
+
+impl Alerts {
+    /// What a status asks of the person, if this kind counts: "blocked" or "done".
+    pub fn kind(&self, status: Option<&str>) -> Option<&'static str> {
+        match status? {
+            "blocked" | "error" if self.blocked => Some("blocked"),
+            "done" if self.done => Some("done"),
+            _ => None,
+        }
+    }
+
+    /// What to mark in lists for a status: `kind`, when highlighting is on.
+    pub fn attention(&self, status: Option<&str>) -> Option<&'static str> {
+        self.highlight.then(|| self.kind(status)).flatten()
+    }
 }
 
 /// Attention sounds: when an agent needs you, and when one finished while you
@@ -580,6 +631,7 @@ impl Default for Settings {
             minimum_contrast: 1.0,
             option_as_alt: OptionAsAlt::Auto,
             sounds: Sounds::default(),
+            alerts: Alerts::default(),
         }
     }
 }
@@ -620,6 +672,7 @@ impl Settings {
             terminal_padding: look.terminal_padding.unwrap_or(d.terminal_padding),
             terminal_opacity: look.terminal_opacity.unwrap_or(1.0).clamp(0.0, 1.0),
             sounds: person.sounds.clone(),
+            alerts: person.alerts,
             clipboard_write: person.clipboard_write,
             copy_on_select: person.copy_on_select,
             minimum_contrast: person.minimum_contrast,
@@ -1109,6 +1162,23 @@ mod tests {
     }
 
     /// The guide agents read (written to the home folder) explains every
+    /// Finch: which statuses count and what the lists mark, by the person's alerts.
+    #[test]
+    fn alerts_choose_what_counts_and_what_is_marked() {
+        let on = Alerts::default();
+        assert_eq!((on.kind(Some("blocked")), on.kind(Some("error")), on.kind(Some("done"))), (Some("blocked"), Some("blocked"), Some("done")));
+        assert_eq!((on.kind(Some("working")), on.kind(Some("idle")), on.kind(None)), (None, None, None));
+        let no_done = Alerts { done: false, ..on };
+        assert_eq!((no_done.kind(Some("done")), no_done.attention(Some("blocked"))), (None, Some("blocked")));
+        // Highlighting off: nothing is marked, but the event still counts (sound, badge, list).
+        let quiet = Alerts { highlight: false, ..on };
+        assert_eq!((quiet.attention(Some("blocked")), quiet.kind(Some("blocked"))), (None, Some("blocked")));
+        // A file without `alerts`, or with only some of them, keeps the rest on.
+        let p: Person = serde_json::from_str(r#"{"alerts": {"badge": false}}"#).unwrap();
+        assert_eq!(p.alerts, Alerts { badge: false, ..on });
+        assert_eq!(serde_json::from_str::<Person>("{}").unwrap().alerts, on);
+    }
+
     /// settings.json key.
     #[test]
     fn the_guide_explains_every_setting() {

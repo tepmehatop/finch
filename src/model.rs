@@ -637,6 +637,12 @@ impl Model {
         addresses.into_iter().filter_map(|a| self.status(a)).max_by_key(|s| priority(Some(s)))
     }
 
+    /// Finch: the most urgent mark the person's alerts ask for among these
+    /// terminals ("blocked" before "done"), or None.
+    pub fn attention<'a>(&self, addresses: impl IntoIterator<Item = &'a String>, alerts: &crate::settings::Alerts) -> Option<&'static str> {
+        addresses.into_iter().filter_map(|a| alerts.attention(self.status(a))).max_by_key(|s| priority(Some(s)))
+    }
+
 
 }
 
@@ -678,6 +684,8 @@ pub struct FolderInfo {
 /// A space as mods see it. `name` is what to call it; `named`: someone gave it
 /// (else it's Finch's automatic name, which a mod may show its own way).
 pub fn space_json(m: &Model, p: &Space, index: usize, branch: Option<&str>, home: &str) -> Value {
+    // Finch: what to mark in the lists, by the person's alert settings (one rule for every layout).
+    let alerts = crate::settings::get().alerts;
     let active = p.active_tab().map(|c| c.id.clone());
     let tabs: Vec<Value> = p
         .tabs
@@ -691,6 +699,7 @@ pub fn space_json(m: &Model, p: &Space, index: usize, branch: Option<&str>, home
                 "named": !c.name.is_empty(),
                 "active": Some(&c.id) == active.as_ref(),
                 "status": m.rollup(&addresses(&c.root)),
+                "attention": m.attention(&addresses(&c.root), &alerts),
                 "panes": c.root.panes().len(),
                 "zoomed": c.zoomed.is_some(),
                 "settled": c.settled.is_some(),
@@ -711,6 +720,7 @@ pub fn space_json(m: &Model, p: &Space, index: usize, branch: Option<&str>, home
         "branch": branch,
         "active": m.active.as_deref() == Some(&p.id),
         "status": m.rollup(&all),
+        "attention": m.attention(&all, &alerts),
         "tabs": tabs,
     })
 }

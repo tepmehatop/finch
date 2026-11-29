@@ -57,6 +57,13 @@ function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// Finch: a soft tint of a status color, and a dot that pulses while an agent waits for you.
+const soft = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
+function attentionDot(t, attention, size = 7) {
+  return div().size(size).flex_none().bg(t[attention])
+    .when(attention === "blocked", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 }));
+}
+
 export class Spaces {
   init(_props, cx) {
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
@@ -412,6 +419,8 @@ export class Spaces {
       .flex_none()
       .justify_center()
       .when(on, (el) => selected(el, t, fill))
+      // Finch: a space whose agent needs you or finished unseen (Settings › Alerts).
+      .when(!on && Boolean(w.attention), (el) => el.bg(soft(t[w.attention])))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
@@ -452,6 +461,7 @@ export class Spaces {
           .when(!tree, el => el.child(h_flex().size(18).flex_none().bg(fill).items_center().justify_center()
             .font_family(appearance().fonts.mono).text_size(10.5).font_weight(appearance().weights.bold).text_color("#000000").child([...spaceLabel(w)][0]?.toUpperCase() ?? "?")))
           .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(spaceLabel(w)))
+          .when(Boolean(w.attention), (el) => el.child(attentionDot(t, w.attention)))
           .child(g ? this.gitTail(g, tree, spaceLabel(w), t) : div().flex_1()),
       );
   }
@@ -465,10 +475,11 @@ export class Spaces {
       .justify_center()
       .items_center()
       .when(w.active, (el) => selected(el, t, t.foreground))
+      .when(!w.active && Boolean(w.attention), (el) => el.bg(soft(t[w.attention])))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(w.attention ? div().absolute().right(4).top(4).child(attentionDot(t, w.attention, 6)) : div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   render() {

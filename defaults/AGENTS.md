@@ -708,10 +708,25 @@ What's about the user, never a look:
   (0.5 to 3; the zoom keys change it). Write sizes as designed at zoom 1.
 - `sounds`: `{ "enabled": true, "done": "<file>", "blocked": "<file>" }`.
   When an agent needs the person, or finishes while they aren't looking at
-  it, Finch plays a sound and (unless they're looking) posts a toast that
-  goes there when clicked. `done` / `blocked` replace the bundled MP3s
+  it, Finch plays a sound and (unless they're looking, and as `alerts` allows)
+  posts a toast that goes there when clicked. `done` / `blocked` replace the bundled MP3s
   (path absolute or relative to `~/.config/finch`). Changes apply live,
   including the Play buttons in Settings > Alerts.
+- `alerts` (Finch): how an agent that needs the person (`blocked`) or finished
+  unseen (`done`) gets their attention, the same in every layout, each a boolean:
+  `{ "blocked": true, "done": true, "highlight": true, "ring": true, "toast": true,
+  "badge": true, "bounce": false, "system": true }`. `blocked` / `done` choose which
+  events count at all; `highlight` marks the session, space or tab in the lists (mods
+  read `attention` on `spaces()`, their tabs, `agents()` and `panes()`: "blocked",
+  "done" or null, already filtered by these settings; draw a dot and a tint in
+  `theme()[attention]`, and never reorder a list by it); `ring` frames the agent's
+  pane; `toast` posts the note in the corner; `badge` puts the count on the Dock icon
+  (macOS); `bounce` bounces the Dock icon (macOS) or flashes the taskbar entry (X11)
+  while Finch is in the background; `system` lets the System notifications mod
+  (`better-alerts`) post. Every alert also goes into the notification list, shared
+  `finch.inbox` (newest first, at most 50: `{id, at, terminal, kind, name, place,
+  space, tab, read}`), which the `inbox` mod shows; the status bars' bell opens it.
+  Settings › Alerts edits all of this.
 - `core`: the finch-core binary to use, when it isn't where Finch looks
   (PATH, the login shell's PATH, `~/.local/bin`, Homebrew, mise, Nix,
   cargo). Read at start.

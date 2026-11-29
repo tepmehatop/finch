@@ -77,6 +77,15 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// Finch: a space whose agent needs you or finished unseen (`attention`, by Settings › Alerts):
+// a soft tint of its status color behind the row and a dot (pulsing while it waits for you).
+// The row never moves: people remember where each space is.
+export const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
+export function attentionDot(t, attention, size = 7) {
+  return div().size(size).flex_none().rounded(size / 2).bg(t[attention])
+    .when(attention === "blocked", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 }));
+}
+
 export default class Spaces extends View {
   init(_props, cx) {
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
@@ -477,6 +486,7 @@ export default class Spaces extends View {
       .justify_center()
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
+      .when(!on && Boolean(w.attention), (el) => el.bg(tint(t[w.attention])))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
@@ -515,6 +525,7 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
+          .when(Boolean(w.attention), (el) => el.child(attentionDot(t, w.attention)))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
@@ -529,10 +540,11 @@ export default class Spaces extends View {
       .justify_center()
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
+      .when(!w.active && Boolean(w.attention), (el) => el.bg(tint(t[w.attention])))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(w.attention ? div().absolute().right(4).top(4).child(attentionDot(t, w.attention, 6)) : div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   render() {

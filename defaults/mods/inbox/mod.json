@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "overlay": { "width": 380, "height": 460 },
+  "palette": [
+    { "title": "Notifications", "command": "mod.open", "args": { "name": "inbox" }, "words": "alerts bell agents needs you finished inbox" }
+  ]
+}

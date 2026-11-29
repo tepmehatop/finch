@@ -17,6 +17,9 @@ import {
   window,
   layout,
 } from "finch";
+
+// Finch: a soft tint of a status color for a row or tab that needs a look (Settings › Alerts).
+const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 import { findNode } from "./find-node.js";
 import { loadSettings } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
@@ -82,7 +85,8 @@ const SORTS = [
 ];
 const sortOf = () => {
   const id = shared("agents.sort");
-  return SORTS.find((s) => s.id === id) ?? SORTS[0];
+  // Finch: by space unless the person picks priority (a list reordering itself loses people).
+  return SORTS.find((s) => s.id === id) ?? SORTS.find((s) => s.id === "grouped");
 };
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
@@ -659,6 +663,7 @@ export class Agents {
       .items_center()
       .gap(9)
       .when(a.focused, (el) => el.bg(t.selected))
+      .when(!a.focused && Boolean(a.attention), (el) => el.bg(tint(t[a.attention])))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_hover((on, cx) => {

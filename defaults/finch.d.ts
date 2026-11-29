@@ -100,6 +100,11 @@ export function run(name: string, args?: Record<string, unknown>): null;
 
 export type Status = "working" | "blocked" | "done" | "idle";
 
+/** Finch: what to mark in the lists, by the person's alert settings (settings().alerts):
+ *  "blocked" (needs you) before "done" (finished unseen), or null when nothing is to be marked
+ *  or highlighting is off. Draw a dot and a tint in `theme()[attention]`; never reorder by it. */
+export type Attention = "blocked" | "done" | null;
+
 /** A named piece of work in a space: shared through that machine's core doc.
  * Remote space/tab/pane ids have a machine/ prefix; labels on that machine omit it.
  * Selection, focus, zoom and settled state belong to this screen only. */
@@ -115,6 +120,8 @@ export interface TabInfo {
   active: boolean;
   /** Most urgent agent status in it, or null. */
   status: Status | null;
+  /** What to mark on it (see Attention). */
+  attention: Attention;
   panes: number;
   zoomed: boolean;
   /** Put away on this screen (tab.settle): lists hide it or fold it; it keeps running and comes back
@@ -146,6 +153,8 @@ export interface SpaceInfo {
   active: boolean;
   /** Most urgent agent status in it (blocked > done > working > idle), or null. */
   status: Status | null;
+  /** What to mark on it (see Attention). */
+  attention: Attention;
   tabs: TabInfo[];
 }
 
@@ -185,6 +194,8 @@ export interface AgentInfo {
   /** "done" means it finished while you weren't looking; it becomes "idle" once you look
    *  (here or on another Finch client). */
   status: Status;
+  /** What to mark on it (see Attention). */
+  attention: Attention;
   /** What the agent reported (OSC 7501 `app`), e.g. "claude-code", "pi", "codex". */
   app: string | null;
   program: Program;
@@ -230,6 +241,8 @@ export interface PaneInfo {
   branch: string | null;
   /** Agent status if the program reports one, else null. */
   status: Status | null;
+  /** What to mark on it (see Attention). */
+  attention: Attention;
   app: string | null;
   program: Program;
   focused: boolean;
@@ -400,7 +413,8 @@ export function sendFeedback(body: import("gpui-kit").HostValue, images?: string
 
 /** What the app runs with: the shown layout's look (theme name, fonts, sizes, terminal
  *  padding and opacity, terminal_line_height, terminal_cell_width and terminal_scroll_speed) with the
- *  person's zoom and sounds. terminal_line_height and terminal_cell_width: number, default 1, clamped
+ *  person's zoom, sounds and alerts. Finch: `alerts` = { blocked, done (which events count),
+ *  highlight, ring, toast, badge, bounce, system (the ways), all booleans }. terminal_line_height and terminal_cell_width: number, default 1, clamped
  *  to 0.8..2; terminal_scroll_speed: number, default 1, clamped to 0.1..5. Layout values override
  *  settings.json. */
 export function settings(): Record<string, unknown>;

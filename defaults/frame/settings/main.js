@@ -2,7 +2,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, run, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared } from "finch";
+import { hc, run, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared, exec, openOverlay } from "finch";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -799,24 +799,57 @@ export default class Settings extends View {
 
   // Alerts ---------------------------------------------------------------
 
+  // Finch: what counts and how Finch tells you, each on or off (settings.json `alerts`,
+  // the same in every layout; settings.rs `Alerts` holds the defaults).
   alerts(t) {
+    const DEFAULTS = { blocked: true, done: true, highlight: true, ring: true, toast: true, badge: true, bounce: false, system: true };
+    const a = { ...DEFAULTS, ...(this.person.alerts ?? {}) };
+    const set = (key) => this.toggle(t, `st-alert-${key}`, a[key], (_e, cx) => this.change((p) => (p.alerts = { ...DEFAULTS, ...(p.alerts ?? {}), [key]: !a[key] }), cx));
     const sounds = this.person.sounds ?? {};
-    const on = sounds.enabled !== false;
+    const soundsOn = sounds.enabled !== false;
     const file = (f) => (f ? f.split(/[\\/]/).pop() : "Finch's sound");
+    const platform = window()?.platform;
+    const modOff = (shared("finch.mods") ?? {})["better-alerts"] === false;
     return v_flex()
       .w_full()
-      .child(this.heading(t, "Sounds"))
-      .child(
-        this.row(
-          t,
-          "Play sounds",
-          "When an agent needs you, and when one finishes while you're not looking. A note shows in the corner either way.",
-          this.toggle(t, "st-sounds", on, (_e, cx) => this.change((p) => (p.sounds = { ...(p.sounds ?? {}), enabled: !on }), cx)),
-        ),
-      )
+      .child(this.heading(t, "When"))
+      .child(this.row(t, "An agent needs you", "It asks a question or for permission, or stops on an error.", set("blocked")))
+      .child(this.row(t, "An agent finished", "Its turn ended while you were looking at something else.", set("done")))
+      .child(div().pt(18).child(this.heading(t, "How")))
+      .child(this.row(t, "Highlight in the lists", "A dot and a tint on its session, space or tab, wherever your layout lists them. Lists keep their order.", set("highlight")))
+      .child(this.row(t, "Ring around the pane", "A colored frame around the agent's terminal while it waits for you.", set("ring")))
+      .child(this.row(t, "Note in the window", "A note in the corner of Finch; click it to go to the agent.", set("toast")))
+      .when(platform === "macos", (el) => el.child(this.row(t, "Number on the Dock icon", "How many agents need you or finished unseen.", set("badge"))))
+      .child(this.row(t, platform === "macos" ? "Bounce the Dock icon" : "Flash the taskbar entry", platform === "macos" ? "Once, while Finch is in the background." : "While Finch is in the background (X11; Wayland doesn't offer it).", set("bounce")))
+      .child(this.row(t, "System notification", modOff ? "Turned off in Settings › Mods (System notifications)." : "In the system's notification center, with what the agent asked or answered.", h_flex().gap(8).items_center()
+        .child(this.button(t, "st-alert-test", "Test", (_e, cx) => this.testNotification(cx)))
+        .child(set("system"))))
+      .when(Boolean(this.notificationTest), (el) => el.child(div().pt(8).text_size(12.5).line_height("18px").text_color(this.notificationTest.ok ? t.dim : t.blocked).child(this.notificationTest.message)))
+      .child(this.row(t, "Notification list", "Everything that needed you, newest first; the bell in the status bar opens it.", this.button(t, "st-alert-inbox", "Open", () => openOverlay({ mod: "inbox", kind: "dialog", width: 380, height: 460 }))))
+      .child(div().pt(18).child(this.heading(t, "Sounds")))
+      .child(this.row(t, "Play sounds", "When an agent needs you, and when one finishes while you're not looking.", this.toggle(t, "st-sounds", soundsOn, (_e, cx) => this.change((p) => (p.sounds = { ...(p.sounds ?? {}), enabled: !soundsOn }), cx))))
       .child(this.row(t, "An agent needs you", file(sounds.blocked), this.button(t, "st-play-blocked", "Play", () => playSound("blocked"))))
       .child(this.row(t, "An agent finished", file(sounds.done), this.button(t, "st-play-done", "Play", () => playSound("done"))))
       .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Want your own sounds? Ask your agent to set sounds.done and sounds.blocked in settings.json to an MP3."));
+  }
+
+  // Posts a test notification the way the System notifications mod does, and says what to check
+  // when it doesn't show: macOS shows it as Script Editor's, Linux needs notify-send.
+  testNotification(cx) {
+    const platform = window()?.platform;
+    cx.spawn(async (cx) => {
+      let ok = false;
+      try {
+        const r = platform === "macos"
+          ? await exec("osascript", ["-e", 'display notification "If you see this, system notifications work." with title "Finch"'])
+          : await exec("notify-send", ["-a", "Finch", "Finch", "If you see this, system notifications work."]);
+        ok = r.code === 0;
+      } catch {}
+      this.notificationTest = platform === "macos"
+        ? { ok, message: ok ? "Sent. Nothing appeared? Allow notifications for Script Editor in System Settings › Notifications (Finch posts through it), and check Focus / Do Not Disturb." : "Couldn't run osascript." }
+        : { ok, message: ok ? "Sent. Nothing appeared? Check that a notification daemon runs (dunst, mako, your desktop's own) and Do Not Disturb is off." : "notify-send isn't installed: install libnotify (libnotify-bin)." };
+      cx.notify();
+    });
   }
 
   // Mods -----------------------------------------------------------------

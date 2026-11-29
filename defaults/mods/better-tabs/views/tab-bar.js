@@ -2,6 +2,9 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "finch";
+
+// Finch: a soft tint of a status color for a row or tab that needs a look (Settings › Alerts).
+const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 import { find } from "../actions/engine.js";
 import { TEXT, Icon, IconButton, DropLine } from "./ui.js";
 
@@ -89,7 +92,7 @@ export const tabBarMethods = {
       .text_size(TEXT.tab)
       .border(1)
       .border_color(tab.active ? t.border : t.chrome)
-      .bg(tab.active ? t.raised : t.chrome)
+      .bg(tab.active ? t.raised : tab.attention ? tint(t[tab.attention]) : t.chrome)
       .text_color(tab.active ? t.foreground : t.muted)
       .hover((s) => s.bg(t.hover))
       .when(drag?.active && drag.id === tab.id, (el) => el.opacity(0.35))
@@ -117,7 +120,12 @@ export const tabBarMethods = {
       .when(tab.status === "working", (el) =>
         el.child(Icon("spinner", 12).text_color(t.working).spin(900)),
       )
-      .when(["blocked", "done"].includes(tab.status), (el) =>
+      // Finch: its dot pulses while an agent in it waits for you (Settings › Alerts).
+      .when(Boolean(tab.attention), (el) =>
+        el.child(div().size(7).rounded(4).flex_none().bg(t[tab.attention])
+          .when(tab.attention === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 900 }))),
+      )
+      .when(!tab.attention && ["blocked", "done"].includes(tab.status), (el) =>
         el.child(div().size(6).rounded(3).bg(t[tab.status])),
       )
       .when(tab.active, (el) => el.child(this.closeTabButton(tab)))

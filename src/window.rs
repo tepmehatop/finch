@@ -973,6 +973,8 @@ impl AppWindow {
                 term.view.read(cx).refresh_theme();
             }
             mods::apply_theme(cx);
+            // Finch: alert settings change what mods mark (`attention`) and the icon's number.
+            self.publish(cx);
             self.refresh_mods(cx);
             window.refresh();
         }
@@ -1964,6 +1966,7 @@ impl AppWindow {
         let focused_pane = if block.is_some() { None } else { m.focused_pane() };
         let mut agents = Vec::new();
         let mut panes = Vec::new();
+        let alerts = settings::get().alerts;
         for pr in &m.spaces {
             for (ci, ctx) in pr.tabs.iter().enumerate() {
                 for p in ctx.root.panes() {
@@ -1982,14 +1985,14 @@ impl AppWindow {
                     panes.push(json!({
                         "pane": p.id, "terminal": addr, "tab": ctx.id, "title": title.clone().unwrap_or_default(), "name": p.title,
                         "cwd": self.cwds.get(addr), "branch": m.folder_info.get(addr).and_then(|f| f.branch.clone()),
-                        "status": m.status(addr), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr),
+                        "status": m.status(addr), "attention": alerts.attention(m.status(addr)), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr),
                         "focused": focused, "zoomed": zoomed, "movable": self.pane_movable(&p.id),
                     }));
                     let Some(status) = m.status(addr) else { continue };
                     agents.push(json!({
                         "address": addr, "pane": p.id, "space": pr.id, "space_name": m.space_name(pr, &home),
                         "tab": ctx.id, "tab_index": ci + 1, "tab_name": Model::tab_name(pr, ctx), "pane_name": p.title,
-                        "status": status, "app": a.and_then(|a| a.app.clone()), "program": self.program(addr), "title": title.unwrap_or_default(),
+                        "status": status, "attention": alerts.attention(Some(status)), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr), "title": title.unwrap_or_default(),
                         "seq": a.map(|a| a.seq).unwrap_or(0),
                         "pinned": self.live.get(addr).and_then(|r| r.pointer("/labels/finch.pinned")).and_then(Value::as_str).is_some_and(|v| !v.is_empty()),
                         "focused": m.active.as_deref() == Some(pr.id.as_str()) && focused_pane.as_deref() == Some(p.id.as_str()),
@@ -1997,6 +2000,10 @@ impl AppWindow {
                 }
             }
         }
+        // Finch: the app icon's number: agents that need you or finished unseen, as the
+        // alert settings count them (the Dock on macOS; nothing on other systems).
+        let waiting = agents.iter().filter(|a| alerts.kind(a["status"].as_str()).is_some()).count();
+        crate::badge::set((alerts.badge && waiting > 0).then(|| waiting.to_string()).as_deref());
         let focused = m.active_space().and_then(|p| {
             let ctx = p.active_tab()?;
             if let Some(block) = block {
@@ -2388,12 +2395,20 @@ impl AppWindow {
         }
     }
 
-    /// Tells the person an agent needs them or finished: Finch's sounds, and a
-    /// toast (drawn by the `toast` mod; click it to go there) unless they're
-    /// looking at that agent.
+    /// Tells the person an agent needs them or finished, the ways their alert
+    /// settings ask for (settings.json `alerts`, Settings › Alerts): a sound, and
+    /// unless they're looking at that agent a toast (drawn by the layout's toast
+    /// mod; click it to go there), a line in the notification list
+    /// (shared `finch.inbox`) and a bounce of the app icon. Marks in the lists,
+    /// the ring around the pane and the icon's number follow the status itself.
     fn alert(&mut self, addr: &str, alert: model::Alert, looking: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let alerts = settings::get().alerts;
+        let kind = if alert == model::Alert::Blocked { "blocked" } else { "done" };
+        if alerts.kind(Some(kind)).is_none() {
+            return;
+        }
         if settings::get().sounds.enabled {
-            crate::sound::play(if alert == model::Alert::Blocked { "blocked" } else { "done" });
+            crate::sound::play(kind);
         }
         // Needing the person brings a settled tab back.
         if let Some(ctx) = self.model.pane_of(&self.root_agent(addr)).and_then(|p| self.model.tab_of(&p)).map(|c| c.id.clone())
@@ -2413,10 +2428,21 @@ impl AppWindow {
             .unwrap_or_else(|| "An agent".into());
         // A sub-agent lives where its top agent does.
         let home = self.root_agent(addr);
-        let place = self.model.pane_of(&home).and_then(|pane| {
-            let (p, c) = (self.model.space_of(&pane)?, self.model.tab_of(&pane)?);
-            Some(format!("{} / {}", self.model.space_name(p, &self::home()), Model::tab_name(p, c)))
-        });
+        let pane = self.model.pane_of(&home);
+        let space = pane.as_deref().and_then(|p| self.model.space_of(p));
+        let tab = pane.as_deref().and_then(|p| self.model.tab_of(p));
+        let place = space.zip(tab).map(|(p, c)| format!("{} / {}", self.model.space_name(p, &self::home()), Model::tab_name(p, c)));
+        inbox_add(json!({
+            "id": mods::new_overlay_id(), "at": model::now_ms(), "terminal": addr, "kind": kind, "name": name,
+            "place": place, "space": space.map(|p| p.id.clone()), "tab": tab.map(|c| c.id.clone()), "read": false,
+        }));
+        // The Dock icon bounces (macOS), the taskbar entry flashes (X11, Windows).
+        if alerts.bounce && !self.window_active {
+            window.request_attention();
+        }
+        if !alerts.toast {
+            return;
+        }
         let (title, level) = match alert {
             model::Alert::Blocked => (format!("{name} needs you"), "error"),
             model::Alert::Done => (format!("{name} finished"), "info"),
@@ -4723,6 +4749,27 @@ impl AppWindow {
         if h.bottom() { el.child(body).child(head) } else { el.child(head).child(body) }.into_any_element()
     }
 
+    /// Finch: a ring around a terminal or agent block whose agent needs the person
+    /// or finished unseen (Settings › Alerts › Ring around the pane), in the
+    /// status color and the frame's corners. No listeners: clicks reach the terminal.
+    fn attention_ring(&self, content: &Content, frame: Option<&PaneFrame>) -> Option<AnyElement> {
+        let alerts = settings::get().alerts;
+        if !alerts.ring {
+            return None;
+        }
+        let addr = match content {
+            Content::Terminal { terminal } => terminal.clone(),
+            Content::Agent { .. } => self.shown_agent()?,
+            _ => return None,
+        };
+        let kind = alerts.kind(self.model.status(&addr))?;
+        let mut ring = div().absolute().inset_0().border(settings::z(2.)).border_color(c(kind));
+        if let Some(r) = frame.and_then(|f| f.radius) {
+            ring = ring.rounded(settings::z(r));
+        }
+        Some(ring.into_any_element())
+    }
+
     /// How much a frame's `veil` fades this pane: the shown tab's panes but
     /// its selected one, none while it is zoomed.
     fn veil(&self, veil: Option<f32>, pane: &str) -> Option<f32> {
@@ -4744,10 +4791,12 @@ impl AppWindow {
         let el = match &n.kind {
             Kind::Block { content } => {
                 let inner = self.render_block(n, content, focused, rendered_dividers, cx);
+                let ring = self.attention_ring(content, frame.filter(|_| n.is_pane()));
                 match frame.filter(|_| n.is_pane()) {
                     Some(f) => el.child(self.frame_pane(n, f, focused.contains(&n.id), inner, cx)),
                     None => el.child(inner),
                 }
+                .children(ring)
             }
             Kind::Row { children } | Kind::Column { children } => {
                 let axis = n.axis().unwrap();
@@ -5932,6 +5981,17 @@ fn reconcile_core_update_error(dismissed: &mut Option<String>, core: &crate::upd
     if core.error.as_ref().is_some_and(|error| dismissed.as_ref() != Some(error)) || (!core.updating && core.error.is_none()) {
         *dismissed = None;
     }
+}
+
+/// Finch: the notification list, newest first, at most `INBOX_MAX` lines,
+/// in shared state so every mod (the bell, the list) sees it and it lasts a restart.
+const INBOX_MAX: usize = 50;
+
+fn inbox_add(entry: Value) {
+    let mut list = mods::shared("finch.inbox").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    list.insert(0, entry);
+    list.truncate(INBOX_MAX);
+    mods::set_shared("finch.inbox".into(), Value::Array(list));
 }
 
 #[cfg(test)]

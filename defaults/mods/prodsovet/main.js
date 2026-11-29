@@ -8,6 +8,19 @@ import { appearance, fontSize, metric, radius, style, labelFont, brandFont, L, l
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, panes, props, run, theme, home, layout, window, shared, setShared, spaces, keys, focused, exec, appHome, closeOverlay, settings, terminals, nextCommand, openOverlay, setLanguage } from "finch";
+
+// Finch: the bell. New notifications (an agent needed you or finished while you looked
+// elsewhere, and still does) are counted in their color; a click opens the list (mods/inbox).
+function bell(t, list) {
+  const inbox = shared("finch.inbox");
+  const fresh = (Array.isArray(inbox) ? inbox : []).filter((e) => !e.read && list.some((a) => a.address === e.terminal && a.status === e.kind));
+  const kind = fresh.some((e) => e.kind === "blocked") ? "blocked" : fresh.length ? "done" : null;
+  return h_flex().id("inbox-bell").flex_none().gap(4).items_center().cursor_pointer().tooltip("Notifications")
+    .text_color(kind ? t[kind] : t.dim).hover((s) => s.text_color(t.foreground))
+    .on_click(() => openOverlay({ mod: "inbox", kind: "popup", width: 380, height: 460 }))
+    .child(svg("mods/inbox/bell.svg").size(13))
+    .when(fresh.length > 0, (el) => el.child(String(fresh.length)));
+}
 import { conversationTitle, watchConversationTitles } from "./antigravity-titles.js";
 import { panePalette, styledLayout, withTerminal } from "./palette.js";
 import OpenProject from "./open-project.js";
@@ -282,31 +295,18 @@ class Status {
       .when(Boolean(this.limits?.codex), el => el.child(this.limit(t, "CODEX", this.limits.codex)))
       .when(Boolean(this.limits?.antigravity), el => el.child(this.limit(t, "AGY", this.limits.antigravity, "Antigravity")))
       .child(div().flex_1().min_w(0))
+      .child(bell(t, agents()))
       .child(this.language(t))
       .child(div().id("palette").flex_none().text_color(t.dim).hover((s) => s.text_color(t.foreground))
         .on_click(() => run("app.palette")).child(this.hint()));
   }
 }
 
-// ── toast: agent notes stay silent (Finch still plays its sound; the sidebar shows who
-// waits). Everything else (errors, logins, failed commands) shows as before, bottom right. ──
+// ── toast: bottom right. Finch: notes about agents show too; whether Finch posts them at all
+// is the person's choice (Settings › Alerts › Note in the window), the same in every layout. ──
 const TOAST_DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
-function aboutAgent(n) {
-  const args = n.action?.args ?? {};
-  const list = agents();
-  if (args.pane && list.some((a) => a.pane === args.pane)) return true;
-  if (args.terminal && list.some((a) => a.address === args.terminal || a.address.endsWith(`/${args.terminal}`)
-    || panes().some((p) => p.terminal === args.terminal && p.pane === a.pane))) return true;
-  return /\b(finished|needs you|is done|needs your)\b/i.test(`${n.title ?? ""} ${n.body ?? ""}`);
-}
 class Toast {
-  init() {
-    const n = props() ?? {};
-    this.silent = aboutAgent(n);
-    if (this.silent) closeOverlay(n.overlay);
-  }
   render() {
-    if (this.silent) return div();
     const t = theme();
     const n = props() ?? {};
     return h_flex().id("toast").size_full().px(18).gap(12).items_center().bg(t.popover).cursor_pointer()

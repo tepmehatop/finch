@@ -69,7 +69,8 @@ pub fn infer(t: &Terminal, title: &str) -> Option<StatusReport> {
         "working"
     } else if trimmed.starts_with('✳') {
         "blocked"
-    } else if matches!(was, Some("working")) {
+    } else if matches!(was, Some("working" | "blocked")) {
+        // Finch: a question answered or dismissed (Esc, "No") with no new work ends the turn too.
         "done"
     } else {
         return None;
@@ -144,7 +145,9 @@ pub fn infer_screen(t: &Terminal, rows: &[String]) -> Option<StatusReport> {
         "blocked"
     } else if spinning {
         "working"
-    } else if matches!(was, Some("working")) {
+    } else if matches!(was, Some("working" | "blocked")) {
+        // Finch: the dialog is gone and nothing runs (dismissed with Esc, answered "No", or
+        // answered and finished between two looks): the turn is over, not still waiting.
         "done"
     } else if was.is_none() {
         "idle"
@@ -192,6 +195,10 @@ mod tests {
         let r = infer(&t, "◐ Editing").expect("working again");
         crate::status::apply(&mut t, &r);
         assert_eq!(infer(&t, "Qwen Code").map(|r| r.state), Some("done"));
+        // A question dismissed: the title loses its ✳ and the agent no longer waits.
+        let r = infer(&t, "✳ Allow edit?").expect("blocked");
+        crate::status::apply(&mut t, &r);
+        assert_eq!(infer(&t, "Qwen - project").map(|r| r.state), Some("done"));
     }
 
     #[test]
@@ -217,6 +224,10 @@ mod tests {
         crate::status::apply(&mut t, &r);
         let r = infer_screen(&t, &rows(&["Разрешить выполнение: 'npm'?", "› 1. Да, разрешить один раз"])).expect("asks");
         assert_eq!(r.state, "blocked");
+        // Dismissed with Esc: back at the prompt with no spinner. Not stuck on "needs you".
+        crate::status::apply(&mut t, &r);
+        let r = infer_screen(&t, &rows(&["> ASK run it", ">   Введите сообщение"])).expect("not waiting any more");
+        assert_eq!(r.state, "done");
     }
 
     #[test]

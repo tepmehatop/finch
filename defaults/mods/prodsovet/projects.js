@@ -288,11 +288,16 @@ export class ProjectTree {
     }
     const cwdOf = new Map(entries.map(e => [e.space.id, e.cwd]));
     const urgency = a => Math.max(ranks[a.status] ?? 0, ...owner.tree(all, a.address).map(s => ranks[owner.listed?.get(s.t.address) ?? s.t.status] ?? 0));
-    const manual = shared(SESSIONS_MANUAL) === true, order = listOr(shared(SESSION_ORDER));
+    // Finch: your own order unless you pick "by status": a list that reorders itself
+    // as agents work makes people lose track of where each session is.
+    const manual = shared(SESSIONS_MANUAL) !== false, order = listOr(shared(SESSION_ORDER));
     const all2 = projects.flatMap(p => p.checkouts.flatMap(c => c.members));
     const byUrgency = list => [...list].sort((x, y) => urgency(y) - urgency(x) || owner.since(y) - owner.since(x));
-    // By hand: new sessions (not placed yet) come first, by urgency, then the placed ones.
-    const flat = manual ? [...byUrgency(all2.filter(a => !order.includes(a.address))), ...byOrder(all2.filter(a => order.includes(a.address)), a => a.address, order)] : byUrgency(all2);
+    // The order terminals were started in (t3 before t12), for sessions not placed by hand yet.
+    const started = a => Number(/(\d+)$/.exec(a.address)?.[1] ?? Infinity);
+    const byStart = list => [...list].sort((x, y) => started(x) - started(y) || x.address.localeCompare(y.address));
+    // By hand: the placed ones, then new sessions (not placed yet) in the order they started.
+    const flat = manual ? [...byOrder(all2.filter(a => order.includes(a.address)), a => a.address, order), ...byStart(all2.filter(a => !order.includes(a.address)))] : byUrgency(all2);
     if (!collapsed) {
       const shown = flat.map(a => a.address);
       owner.dragCard = (el, a) => this.drag(el, t, "agent", a.address, "sessions", shown, (from, to) => { this.reorderAgents(shown, from, to); setShared(SESSIONS_MANUAL, true); });
