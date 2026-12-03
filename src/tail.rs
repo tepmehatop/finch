@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// The most one call reads.
 const MAX_CHUNK: u64 = 4 * 1024 * 1024;
 
-fn expand(path: &str) -> PathBuf {
+pub fn expand(path: &str) -> PathBuf {
     match path.strip_prefix("~/") {
         Some(rest) => crate::mods::home().join(rest),
         None => PathBuf::from(path),

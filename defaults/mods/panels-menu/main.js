@@ -12,6 +12,7 @@ import { theme, props, run, closeOverlay, layout, shared, finch } from "finch";
 export const MORE = [
   ["asks", "Questions", "frame/welcome/messages.svg"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg"],
+  ["usage", "Tokens", "frame/palette/command.svg"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg"],
   ["mcp", "MCP", "frame/welcome/layers.svg"],
   ["jira", "Jira", "mods/workspace-chrome/branch.svg"],

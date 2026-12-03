@@ -13,6 +13,7 @@ import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layo
 const FINCH_PANELS = [
   ["asks", "Questions", "frame/welcome/messages.svg", "Вопросы"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg", "Граф Git"],
+  ["usage", "Tokens", "frame/palette/command.svg", "Токены"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg", "Навыки"],
   ["mcp", "MCP", "frame/welcome/layers.svg", "MCP"],
   ["jira", "Jira", "mods/workspace-chrome/branch.svg", "Jira"],

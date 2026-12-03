@@ -656,7 +656,11 @@ impl AppWindow {
         crate::programs::install_icons();
         w.reload_config(window, cx);
         install_layouts();
-        let name = mods::shared("layout").and_then(|v| v.as_str().map(str::to_owned)).filter(|n| layout_path(n).exists());
+        let name = startup_layout(
+            mods::shared("layout").and_then(|v| v.as_str().map(str::to_owned)),
+            mods::shared("layout.chosen").and_then(|v| v.as_bool()).unwrap_or(false),
+        )
+        .filter(|n| layout_path(n).exists());
         // A layout whose mods are gone (Zen, T4, ADE after the update took
         // theirs) starts on Finch's instead of a wall of "did not load".
         let gone = name.as_deref().map(missing_mods).unwrap_or_default();
@@ -1113,6 +1117,8 @@ impl AppWindow {
                 }
             }
         };
+        // Finch: the person picked a layout, so the default no longer decides at start.
+        mods::set_shared("layout.chosen".into(), json!(true));
         self.save();
         self.float_drag = None;
         self.pane_drag = None;
@@ -5983,6 +5989,19 @@ fn reconcile_core_update_error(dismissed: &mut Option<String>, core: &crate::upd
     }
 }
 
+/// Finch: the layout a new install starts with, and any install whose person
+/// never picked one (Settings › Look, layout.switch, ctrl-shift-l).
+pub const DEFAULT_LAYOUT: &str = "PA-Advanced";
+
+/// Which layout to show at start: the person's pick, else `DEFAULT_LAYOUT`. A
+/// "main" saved before Finch kept track of picks was Finch's default, not a pick.
+fn startup_layout(saved: Option<String>, chosen: bool) -> Option<String> {
+    match saved {
+        Some(n) if chosen || n != "main" => Some(n),
+        _ => Some(DEFAULT_LAYOUT.to_owned()).filter(|n| layout_path(n).exists()).or(Some("main".to_owned())),
+    }
+}
+
 /// Finch: the notification list, newest first, at most `INBOX_MAX` lines,
 /// in shared state so every mod (the bell, the list) sees it and it lasts a restart.
 const INBOX_MAX: usize = 50;
@@ -5992,6 +6011,23 @@ fn inbox_add(entry: Value) {
     list.insert(0, entry);
     list.truncate(INBOX_MAX);
     mods::set_shared("finch.inbox".into(), Value::Array(list));
+}
+
+#[cfg(test)]
+mod startup_layout_tests {
+    use super::startup_layout;
+
+    #[test]
+    fn a_pick_stays_and_an_unpicked_main_gives_way_to_the_default() {
+        let s = |n: &str| Some(n.to_owned());
+        // The person's pick, even "main", stays.
+        assert_eq!(startup_layout(s("main"), true), s("main"));
+        assert_eq!(startup_layout(s("estro"), false), s("estro"));
+        // Nothing saved, or the old automatic "main": the default (or main where it isn't installed).
+        let fresh = startup_layout(None, false);
+        assert!(fresh == s(super::DEFAULT_LAYOUT) || fresh == s("main"));
+        assert_eq!(startup_layout(s("main"), false), fresh);
+    }
 }
 
 #[cfg(test)]

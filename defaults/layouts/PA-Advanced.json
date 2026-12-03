@@ -161,6 +161,13 @@
                       }
                     },
                     {
+                      "id": "usage",
+                      "type": "block",
+                      "content": {
+                        "mod": "usage"
+                      }
+                    },
+                    {
                       "id": "skillsgate",
                       "type": "block",
                       "content": {

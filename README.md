@@ -54,6 +54,35 @@ tar -xzf finch-closed-linux-x86_64.tar.gz -C ~/.local/share
 ~/.local/share/finch-closed/finch
 ```
 
+**Finch на панели запуска (Linux).** Панель и меню приложений показывают программы, для
+которых есть ярлык — файл `finch.desktop`. Его нужно создать один раз.
+
+1. Откройте терминал и вставьте команду целиком (если распаковали Finch не в
+   `~/.local/share`, поправьте путь в первой строке):
+
+   ```sh
+   d=~/.local/share/finch-closed
+   mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
+   cp "$d/finch.svg" ~/.local/share/icons/hicolor/scalable/apps/finch.svg
+   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Finch' "Exec=\"$d/finch\"" \
+     'Icon=finch' 'Terminal=false' 'Categories=Development;' 'StartupWMClass=finch' \
+     > ~/.local/share/applications/finch.desktop
+   ```
+
+   Команда ничего не ставит в систему и не требует `sudo`: она кладёт иконку и ярлык в
+   вашу домашнюю папку.
+
+2. Откройте меню приложений и найдите Finch (если его ещё нет — выйдите из системы и
+   войдите снова). Щёлкните по нему правой кнопкой:
+   - GNOME / Ubuntu — «Добавить в избранное» («Закрепить на панели»);
+   - KDE Plasma — «Закрепить на панели задач»;
+   - Xfce, MATE, Cinnamon — «Добавить на панель».
+
+   То же можно сделать у запущенного Finch: правый клик по его значку на панели.
+
+Новую версию распаковывайте в ту же папку — ярлык останется рабочим. Убрать Finch из меню:
+`rm ~/.local/share/applications/finch.desktop`.
+
 **Обновление.** Скачайте новую версию и распакуйте поверх старой. Терминалы и агенты
 при этом продолжают работать.
 

@@ -565,6 +565,29 @@ export function fileTail(path: string, from?: number | null, max?: number): { li
 /** Finch: whole lines ending at or before byte `before`, at most `max` bytes:
  * paging back. Page again from `start`. */
 export function fileBefore(path: string, before: number, max?: number): { lines: string[]; start: number };
+/** Finch: one of a folder's GigaCode CLI sessions (newest first in `gigacodeSessions`). */
+export interface GigacodeSession { id: string; path: string; modified: number; size: number; first: string; branch: string | null }
+/** Finch: the GigaCode sessions of `folder` (from `~/.gigacode/projects/<folder>/chats`), newest
+ * first, at most `limit` (default 40), each with the first thing the person asked. Off the UI thread. */
+export function gigacodeSessions(folder: string, limit?: number): Promise<GigacodeSession[]>;
+/** Finch: one line of a session's feed: the person's request (`short`: steering such as "да",
+ * "продолжай"), the AI's last words of a turn, or a mark ("context compressed"). `at`: ISO time. */
+export interface FeedEntry { who: "user" | "ai" | "mark"; at: string; text: string; short?: boolean }
+/** Finch: tokens of one model in a session. `input` adds every request's prompt. */
+export interface ModelUsage { requests: number; input: number; output: number; thoughts: number; cached: number }
+/** Finch: a GigaCode session log read for its feed and usage. Each call reads only what was
+ * written since the last one, so polling a 20-hour log is cheap. `usage.context`: tokens sent
+ * with the latest request (how full the context is now). Off the UI thread. */
+export function gigacodeSession(path: string): Promise<{ id: string; path: string; size: number; feed: FeedEntry[];
+  usage: { started: string | null; last: string | null; context: number; requests: number; input: number; output: number;
+    thoughts: number; cached: number; models: Record<string, ModelUsage> } }>;
+/** Finch: the log of the session GigaCode process `pid` (or its child) writes, or null. */
+export function gigacodeLogOf(pid: number): string | null;
+/** Finch: copies session `id` into `folder`'s GigaCode sessions (a new worktree), so
+ * `gigacode --resume <id>` started there continues it. Resolves with the copy's path. */
+export function gigacodeCarry(id: string, folder: string): Promise<string>;
+/** Finch: a GigaCode session's log by its id, or null. */
+export function gigacodeLogById(id: string): string | null;
 /** Finch: files under `dir` (up to `depth` folders deep, default 2) whose name
  * ends in `suffix`, newest first, at most `limit` (default 20). */
 export function recentFiles(dir: string, suffix: string, depth?: number, limit?: number): { path: string; modified: number; size: number }[];

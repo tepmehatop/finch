@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "overlay": { "width": 540, "height": 660 },
+  "palette": [
+    { "title": "Feed: key messages of the GigaCode session", "command": "mod.open", "args": { "name": "feed" }, "words": "gigacode feed messages history task лента сообщения задача" }
+  ]
+}

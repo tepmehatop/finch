@@ -110,7 +110,7 @@ def strip_network_panels(layout_path: pathlib.Path, mods: set[str]):
     if not any((f.get("content") or {}).get("mod") == "better-alerts" for f in node.get("floating", [])):
         node.setdefault("floating", []).append({"id": "better-alerts", "content": {"mod": "better-alerts"}, "edge": "bottom", "align": "end"})
     # Finch: Finch's panels join the layout's side panel.
-    FINCH_PANEL_IDS = ["review", "asks", "git-graph", "skillsgate", "mcp", "jira", "prompts", "github", "issues"]
+    FINCH_PANEL_IDS = ["review", "asks", "git-graph", "usage", "skillsgate", "mcp", "jira", "prompts", "github", "issues"]
     ROLE_PANELS = {"github": {"mod": "prodsovet", "props": {"role": "github"}}, "issues": {"mod": "prodsovet", "props": {"role": "issues"}}}
     def find_id(n, i):
         if n.get("id") == i:

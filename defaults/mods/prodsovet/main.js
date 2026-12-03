@@ -9,6 +9,15 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, panes, props, run, theme, home, layout, window, shared, setShared, spaces, keys, focused, exec, appHome, closeOverlay, settings, terminals, nextCommand, openOverlay, setLanguage } from "finch";
 
+// Finch: a pane whose program is GigaCode CLI: by the program table, or by its command
+// (a GigaCode that reports itself under another name, or is started through a wrapper).
+function runsGigacode(p) {
+  if (!p?.terminal) return false;
+  if (String(p.program?.key ?? "").startsWith("gigacode")) return true;
+  const t = terminals().find((x) => x.address === p.terminal);
+  return [t?.foreground?.name, ...(t?.foreground?.argv ?? []), ...(t?.argv ?? [])].some((a) => /(^|\/)(gigacode[\w-]*|gcli)$/.test(String(a ?? "")));
+}
+
 // Finch: the bell. New notifications (an agent needed you or finished while you looked
 // elsewhere, and still does) are counted in their color; a click opens the list (mods/inbox).
 function bell(t, list) {
@@ -36,6 +45,7 @@ import { agency, accentOf, railFrames, glitchy, icon, settled, watchBackground }
 import { workspace, newTerminal, python, tilde, thisComputer } from "./filesystem.js";
 import Tabs from "./file-tabs.js";
 import NewMenu from "./file-new-menu.js";
+import { ResumeDialog } from "./gigacode-sessions.js";
 import TabMenu from "./file-tab-menu.js";
 import SubAgentMenu from "./sub-menu.js";
 import { Issues } from "./issues.js";
@@ -154,6 +164,11 @@ class PaneHead {
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("agent.view", { terminal: p.terminal, view: v }); })
             .child(label)))))
+      // Finch: the feed of a GigaCode session (mods/feed): opens over the window, closes again.
+      .when(runsGigacode(p), (el) => el.child(div().id(`ps-feed-${pane}`).flex_none().px(7).h(20).flex().items_center().rounded(5)
+        .border_1().border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "feed", kind: "window", key: "feed", width: 540, height: 660, props: { terminal: p.terminal } }); })
+        .child(L("Feed", "Лента"))))
       .when(this.hovered, (el) => el
         .child(this.button(t, `ps-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ps-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
@@ -333,7 +348,7 @@ class Zoo {
   }
 }
 
-const ROLES = { tabs: Tabs, "new-menu": NewMenu, "tab-menu": TabMenu, "sub-menu": SubAgentMenu, toast: Toast, zoo: Zoo, brand: Brand, agents: Agents, projects: Agents, "open-project": OpenProject, spaces: Spaces, picker: Picker, changes: Changes, github: GitHub, issues: Issues, pane: PaneHead, status: Status };
+const ROLES = { tabs: Tabs, "new-menu": NewMenu, resume: ResumeDialog, "tab-menu": TabMenu, "sub-menu": SubAgentMenu, toast: Toast, zoo: Zoo, brand: Brand, agents: Agents, projects: Agents, "open-project": OpenProject, spaces: Spaces, picker: Picker, changes: Changes, github: GitHub, issues: Issues, pane: PaneHead, status: Status };
 
 export default class ProdSovet extends View {
   init(p, cx) {

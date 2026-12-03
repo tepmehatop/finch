@@ -5,6 +5,7 @@ import { leaf } from "./project-model.js";
 // SPDX-License-Identifier: Apache-2.0
 // ProdAdvice for Finch: customized interface and behavior, 2026. See NOTICE.
 import { newTerminal, workspace, tilde } from "./filesystem.js";
+import { isGigacode } from "./gigacode-sessions.js";
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared, home } from "finch";
@@ -90,8 +91,9 @@ export default class NewMenu extends View {
     const name = cwd ? leaf(cwd) : L("Project", "Проект");
     const where = cwd && tilde(cwd) !== "~" ? tilde(cwd) : cwd;
     const pxIcon = n => div().size(22).flex_none().flex().items_center().justify_center().child(svg(px(n)).size(15).text_color(t.muted));
-    const worktree = action => () => openOverlay({ mod: "worktree", kind: "dialog", width: action === "new" ? 460 : 560, height: action === "new" ? 280 : 480, props: { space: space?.id, folder: cwd, action } });
-    const rows = choices.length + (this.failed || this.agents.length === 0 ? 1 : 0);
+    const worktree = action => () => openOverlay({ mod: "worktree", kind: "dialog", width: action === "new" ? 460 : 560, height: 480, props: { space: space?.id, folder: cwd, action } });
+    const giga = installed.find(isGigacode) ?? null;
+    const rows = choices.length + (this.failed || this.agents.length === 0 ? 1 : 0) + (giga ? 1 : 0);
     return v_flex().id("new-menu").track_focus(this.handle).w_full().min_h(0).h(Math.min(580, 272 + Math.max(1, rows) * 32)).bg(t.popover).text_size(fontSize("newMenu.body"))
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -116,6 +118,9 @@ export default class NewMenu extends View {
           .when(this.failed || this.agents.length === 0, el => el.child(div().px(8).py(8).text_size(12).text_color(t.dim)
             .child(this.failed ? L("Could not check installed agents", "Не удалось проверить агентов") : L("Checking installed agents…", "Проверяю установленных агентов…")))))
         .child(div().h(1).mx(4).my(5).flex_none().bg(t.border))
+        // Finch: an earlier GigaCode session of this folder, in a new tab.
+        .when(Boolean(giga), el => el.child(this.projectRow("resume", glyphTile(t, giga, 22, tint(t, giga.key)), L("Continue a GigaCode session…", "Продолжить сессию GigaCode…"),
+          () => openOverlay({ mod: "prodsovet", kind: "dialog", width: 560, height: 470, props: { role: "resume", space: space?.id, agent: giga } }))))
         .child(finchViewRow(t))
         .child(finchFanoutRow(t))
         .child(this.projectRow("terminal", pxIcon("terminal"), L("Open terminal", "Открыть терминал"), () => newTerminal("tab", space?.id), shortcut("tab.new")))
@@ -148,7 +153,7 @@ export default class NewMenu extends View {
       .child(finchFanoutRow(t))
       .child(div().h(1).mx(4).my(5).bg(t.border))
       .child(this.row("space", (agency() ? svg(px("plus")).size(15) : div().w(14).child("+")), L("New space", "Новое пространство"), () => run("space.new"), shortcut("space.new")))
-      .child(this.row("worktree", svg(agency() ? px("branch") : "mods/workspace-chrome/branch.svg").size(agency() ? 15 : 14), L("Create worktree…", "Создать worktree…"), () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { space: space?.id, folder: props()?.space ? workspace(space?.id).cwd : panes().find(p => p.focused)?.cwd, action: "new" } }), "", Boolean(space)))
+      .child(this.row("worktree", svg(agency() ? px("branch") : "mods/workspace-chrome/branch.svg").size(agency() ? 15 : 14), L("Create worktree…", "Создать worktree…"), () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 480, props: { space: space?.id, folder: props()?.space ? workspace(space?.id).cwd : panes().find(p => p.focused)?.cwd, action: "new" } }), "", Boolean(space)))
       .child(this.row("worktree-open", svg(agency() ? px("branch") : "mods/workspace-chrome/branch.svg").size(agency() ? 15 : 14), L("Open worktree\u2026", "Открыть worktree…"), () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: props()?.space ? workspace(space?.id).cwd : panes().find(p => p.focused)?.cwd, action: "open" } }), "", Boolean(space)));
   }
 }

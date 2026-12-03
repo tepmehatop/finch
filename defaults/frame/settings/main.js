@@ -30,6 +30,7 @@ const EXTRAS = [
   { id: "mcp", title: "MCP servers", about: "MCP servers set up once and written into each agent's config: GigaCode, Qwen Code, Claude Code, Codex.", on: true },
   { id: "jira", title: "Jira", about: "Issues from Jira Server, Data Center or Cloud by a JQL query; one goes to an agent on a new branch.", on: true },
   { id: "prompts", title: "Prompts", about: "Saved prompts to send to an agent or put in the chat, and instructions written into every agent's global instructions file.", on: true },
+  { id: "usage", title: "Tokens", about: "Tokens of the focused GigaCode session by model, how long it ran, and the project's other sessions. In More.", on: true },
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
   { id: "retry", title: "Auto-retry", about: "When an agent stops on a provider error, send it \"continue\" a minute later (up to 3 times); after a usage limit, at its reset time.", on: true },
@@ -302,7 +303,7 @@ export default class Settings extends View {
   }
 
   layoutPicker(t, cx) {
-    const current = shared("layout") ?? "main";
+    const current = shared("layout") ?? "PA-Advanced";
     // Shipped looks in the welcome's order, then the person's own; new files show up by themselves.
     const shipped = Object.keys(LOOKS);
     const rank = (n) => (shipped.includes(n) ? shipped.indexOf(n) : shipped.length);

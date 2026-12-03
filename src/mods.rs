@@ -1091,6 +1091,19 @@ fn read_remote_with(
     Ok(Some(String::from_utf8_lossy(&out).into_owned()))
 }
 
+/// Finch: runs `work` on its own thread and resolves with what it returns.
+fn off_thread(work: impl FnOnce() -> Result<Value, String> + Send + 'static) -> impl std::future::Future<Output = Result<HostValue, HostError>> + Send {
+    let (tx, rx) = async_channel::bounded(1);
+    let run = move || {
+        let _ = tx.send_blocking(work());
+    };
+    #[cfg(not(test))]
+    std::thread::spawn(run);
+    #[cfg(test)]
+    run();
+    async move { rx.recv().await.map_err(|_| HostError::new("the read was lost"))?.map(|v| to_host(&v)).map_err(HostError::new) }
+}
+
 fn exec_future(command: String, args: Vec<String>, cwd: Option<String>, on: Option<String>, limit: Duration) -> impl std::future::Future<Output = Result<HostValue, HostError>> + Send {
     let (tx, rx) = async_channel::bounded(1);
     let run = move || {
@@ -1187,6 +1200,27 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         .function("fileBefore", |a| {
             let n = |i: usize| a.get(i).and_then(|v| match v { HostValue::Number(n) if *n >= 0.0 => Some(*n as u64), _ => None });
             crate::tail::before(a.string(0)?, n(1).unwrap_or(0), n(2)).map(|v| to_host(&v)).map_err(HostError::new)
+        })
+        // Finch: GigaCode CLI's session logs (src/gigacode.rs), read off the UI thread.
+        .async_function("gigacodeSessions", |a| {
+            let folder = a.string(0)?.to_owned();
+            let limit = a.get(1).and_then(|v| match v { HostValue::Number(n) if *n >= 1.0 => Some(*n as usize), _ => None }).unwrap_or(40);
+            Ok(off_thread(move || Ok(json!(crate::gigacode::sessions(&folder, limit)))))
+        })
+        .async_function("gigacodeSession", |a| {
+            let path = a.string(0)?.to_owned();
+            Ok(off_thread(move || crate::gigacode::session(&path)))
+        })
+        .function("gigacodeLogOf", |a| {
+            let pid = match a.get(0) { Some(HostValue::Number(n)) if *n > 0.0 => *n as u32, _ => return Ok(HostValue::Null) };
+            Ok(crate::gigacode::log_of_process(pid).map(|p| HostValue::from(p.to_string_lossy().into_owned())).unwrap_or(HostValue::Null))
+        })
+        .async_function("gigacodeCarry", |a| {
+            let (id, folder) = (a.string(0)?.to_owned(), a.string(1)?.to_owned());
+            Ok(off_thread(move || crate::gigacode::carry(&id, &folder).map(|p| json!(p.to_string_lossy()))))
+        })
+        .function("gigacodeLogById", |a| {
+            Ok(crate::gigacode::log_by_id(a.string(0)?).map(|p| HostValue::from(p.to_string_lossy().into_owned())).unwrap_or(HostValue::Null))
         })
         .function("recentFiles", |a| {
             let n = |i: usize, d: usize| a.get(i).and_then(|v| match v { HostValue::Number(n) if *n >= 0.0 => Some(*n as usize), _ => None }).unwrap_or(d);

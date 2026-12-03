@@ -9,12 +9,15 @@ import { preferredSpace } from "./project-context.js";
 import { L, radius, appearance, fontSize } from "./appearance.js";
 import { px, glitchy } from "./agency.js";
 import { mono, tint, stepLabel, kbd, glyphTile } from "./project-ui.js";
+import { SessionChooser, isGigacode, resumeLaunch } from "./gigacode-sessions.js";
 
 export default class OpenProject extends View {
   init(_props, cx) {
     this.on = null; this.path = ""; this.choice = "terminal"; this.agents = []; this.busy = false;
     this.input = InputState.new({ value: "", placeholder: L("Absolute project folder", "Полный путь к папке проекта") });
-    this.input.on("change", (_e, cx) => { this.path = this.input.value(); this.error = ""; cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.path = this.input.value(); this.error = ""; this.sessions(cx); cx.notify(); });
+    // Finch: the chosen folder's earlier GigaCode sessions (step 04).
+    this.chooser = new SessionChooser("project-session");
     this.input.on("submit", (_e, cx) => this.submit(cx));
     this.handle = cx.focus_handle(); this.handle.focus();
     this.loadAgents(cx);
@@ -45,7 +48,9 @@ export default class OpenProject extends View {
       try { found = (await knownAgents({ on })).filter(a => a.installed); } catch {}
       if (this.request !== request) return;
       this.agents = found;
-      this.loading = false; cx.notify();
+      // Finch: GigaCode CLI is the agent here: chosen at once when installed.
+      if (this.choice === "terminal") this.choice = found.find(isGigacode)?.key ?? "terminal";
+      this.loading = false; this.sessions(cx); cx.notify();
     });
   }
 
@@ -69,11 +74,25 @@ export default class OpenProject extends View {
         if (path && !this.closed) {
           this.path = path; this.input.set_value(path);
           this.picking = false;
-          this.submit(cx);
+          // Finch: with GigaCode, a folder that has sessions waits for the pick (New is the default).
+          if (!this.resuming()) return this.submit(cx);
+          this.chooser.load(path, cx);
+          for (let i = 0; i < 40 && this.chooser.list === null; i++) await cx.sleep(50);
+          if (this.chooser.list?.length) { this.chooser.open = true; cx.notify(); }
+          else this.submit(cx);
         }
       } catch (e) { this.error = String(e.message ?? e); }
       finally { this.picking = false; cx.notify(); }
     });
+  }
+
+  // Finch: step 04 shows for GigaCode on this computer (its sessions are read here).
+  resuming() {
+    return !this.on && isGigacode(this.agents.find(a => a.key === this.choice));
+  }
+
+  sessions(cx) {
+    if (this.resuming()) this.chooser.load(this.path, cx);
   }
 
   submit(cx) {
@@ -109,8 +128,13 @@ export default class OpenProject extends View {
         }
         if (this.closed) return;
         const existing = preferredSpace(candidates);
-        if (existing) run("space.select", { id: existing.id });
-        else run("space.new", { name: leaf(folder), folder, machine: on ?? "", tab: agent?.name ?? L("Terminal", "Терминал"), ...(agent ? { argv: agent.run } : {}) });
+        // Finch: an earlier GigaCode session picked in step 04 opens in it.
+        const session = this.resuming() ? this.chooser.picked() : null;
+        const go = agent ? await resumeLaunch(agent, session?.id ?? null, on) : null;
+        if (this.closed) return;
+        if (existing && session) { run("space.select", { id: existing.id }); run("tab.new", { space: existing.id, folder: cwd, name: agent.name, argv: go.argv, ...(go.task ? { task: go.task } : {}) }); }
+        else if (existing) run("space.select", { id: existing.id });
+        else run("space.new", { name: leaf(folder), folder, machine: on ?? "", tab: agent?.name ?? L("Terminal", "Терминал"), ...(go ? { argv: go.argv } : {}), ...(go?.task ? { task: go.task } : {}) });
         closeOverlay(props().overlay);
       } catch (e) { this.error = String(e.message ?? e); }
       this.busy = false; cx.notify();
@@ -148,7 +172,7 @@ export default class OpenProject extends View {
         .child(div().truncate().font_family(mono()).text_size(10).text_color(t.dim).child(caption)));
   }
 
-  render() {
+  render(cx) {
     const t = theme(), p = props();
     const idle = !this.busy && !this.picking;
     const choices = [{ name: null, layout: "ready" }, ...machines().filter(m => m.name)];
@@ -197,6 +221,11 @@ export default class OpenProject extends View {
         .child(div().h(6).flex_none())
         .child(stepLabel(t, "03", this.on ? L("FOLDER ON THE SERVER", "ПАПКА НА СЕРВЕРЕ") : L("FOLDER", "ПАПКА")))
         .child(folder)
+        .when(this.resuming() && Boolean(this.chooser.list?.length), el => el
+          .child(div().h(6).flex_none())
+          .child(stepLabel(t, "04", L("CONTINUE A SESSION", "ПРОДОЛЖИТЬ СЕССИЮ"),
+            div().font_family(mono()).text_size(10).text_color(t.dim).child(L(`${this.chooser.list.length} in this folder`, `${this.chooser.list.length} в этой папке`))))
+          .child(this.chooser.view(t, cx)))
         .when(Boolean(this.error), el => el.child(h_flex().gap(8).px(10).py(7).items_center().rounded(radius(6)).bg(t.blocked + "18").border_1().border_color(t.blocked + "50")
           .child(div().size(6).flex_none().bg(t.blocked)).child(div().flex_1().min_w(0).text_size(12).text_color(t.blocked).child(this.error)))));
   }

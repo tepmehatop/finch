@@ -3,7 +3,22 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile } from "finch";
+import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile, knownAgents, gigacodeSessions, gigacodeCarry } from "finch";
+
+// Finch: how the new worktree's first tab starts. With GigaCode CLI installed (and no command
+// given), a new GigaCode session by default, or an earlier session of the repository, carried
+// into the new folder (GigaCode finds a session only in its own folder) and continued there.
+const isGigacode = (a) => Boolean(a?.key) && (a.key === "gigacode" || a.key.startsWith("gigacode-"));
+async function takesResume(run) {
+  try {
+    const r = await exec(run[0], [...run.slice(1), "--help"], { timeout: 20000 });
+    return /--resume\b/.test(`${r.stdout}\n${r.stderr}`);
+  } catch { return false; }
+}
+const agoMs = (ms) => {
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`;
+};
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, all = panes()) {
@@ -162,6 +177,7 @@ export default class Worktree extends View {
           this.unpushed = (await submodules(repo.top, this.on)).unpushed;
         }
         if (repo && this.opening) this.list = await checkouts(repo, this.on);
+        if (repo && !this.opening && props().action !== "remove" && !this.on && !props().argv && !props().branch) await this.findSessions(repo);
         this.repo = repo;
         cx.notify();
         // The list (and with it the filter input) only mounts once loading is
@@ -172,6 +188,52 @@ export default class Worktree extends View {
         if (props().branch) await this.work(cx);
       } catch (error) { this.repo = null; this.error = String(error); cx.notify(); }
     });
+  }
+
+  // Finch: GigaCode and the repository's earlier sessions (its main checkout's and this folder's).
+  async findSessions(repo) {
+    try { this.giga = (await knownAgents({ on: null })).find((a) => a.installed && isGigacode(a)) ?? null; } catch { this.giga = null; }
+    if (!this.giga) return;
+    this.start = "new";
+    const seen = new Set();
+    this.sessions = [];
+    for (const folder of [...new Set([repo.top, repo.main, this.folder])]) {
+      let found = [];
+      try { found = await gigacodeSessions(folder, 30); } catch {}
+      for (const s of found) if (!seen.has(s.id)) { seen.add(s.id); this.sessions.push(s); }
+    }
+    this.sessions.sort((a, b) => b.modified - a.modified);
+  }
+
+  // The first tab's command and first message, by the choice under "Start with".
+  async launch(path) {
+    const p = props();
+    if (!this.giga || this.start === "terminal") return { argv: p.argv };
+    if (this.start === "new") return { argv: this.giga.run };
+    await gigacodeCarry(this.start, path);
+    return (await takesResume(this.giga.run)) ? { argv: [...this.giga.run, "--resume", this.start] } : { argv: this.giga.run, task: `/resume ${this.start}` };
+  }
+
+  startRow(t, key, title, detail, right) {
+    const on = this.start === key;
+    return h_flex().id(`wt-start-${key}`).px(8).py(5).gap(8).items_center().rounded(5).cursor_pointer()
+      .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { this.start = key; cx.notify(); })
+      .child(div().size(7).flex_none().rounded(4).bg(on ? t.accent : t.dim))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_color(on ? t.foreground : t.muted).child(title))
+        .when(Boolean(detail), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(detail))))
+      .when(Boolean(right), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(right)));
+  }
+
+  startWith(t) {
+    return v_flex().flex_1().min_h(0).gap(4)
+      .child(div().text_size(11.5).text_color(t.dim).child("Start with"))
+      .child(v_flex().id("wt-start").flex_1().min_h(0).overflow_y_scrollbar().rounded(6).border(1).border_color(t.border).p(3)
+        .child(this.startRow(t, "new", "GigaCode: new session", null, null))
+        .child(this.startRow(t, "terminal", "Terminal", null, null))
+        .when(this.sessions.length > 0, (el) => el.child(div().px(8).pt(6).pb(2).text_size(11).text_color(t.dim).child("Continue a GigaCode session here")))
+        .children(this.sessions.map((s) => this.startRow(t, s.id, s.first, s.branch, agoMs(s.modified)))));
   }
 
   space() {
@@ -210,8 +272,9 @@ export default class Worktree extends View {
     const r = await git(this.repo.top, add, this.on, 600_000);
     if (!r.ok) return r.err || "git worktree add failed.";
     const p = props();
+    const go = await this.launch(path);
     // Leave spaces unnamed so they follow the checkout folder and nest under the repo.
-    run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab, argv: p.argv });
+    run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab ?? (go.argv && this.giga && this.start !== "terminal" ? this.giga.name : undefined), argv: go.argv, ...(go.task ? { task: go.task } : {}) });
     return "";
   }
 
@@ -388,7 +451,8 @@ export default class Worktree extends View {
         ),
       )
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.blocked).child(this.error)))
-      .child(div().flex_1())
+      .when(!remove && !blocked && Boolean(this.giga), (el) => el.child(this.startWith(t)))
+      .when(remove || blocked || !this.giga, (el) => el.child(div().flex_1()))
       .child(
         h_flex()
           .justify_end()

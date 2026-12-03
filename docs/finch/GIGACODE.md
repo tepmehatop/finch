@@ -93,3 +93,19 @@ gigacode --version
 GigaCode узнаётся по имени процесса, по пути к скрипту (для node) или по
 заголовку терминала, который он ставит сам («GigaCode - проект»). Если ни
 одно не подходит, в чате есть кнопка «Это GigaCode».
+
+## Сессии, лента и токены (0.7.0)
+
+- `gigacode --resume <id>` находит сессию только среди сессий своей папки: Qwen Code 0.29
+  отвечает «No saved session found», если запустить его в другой папке. Чтобы продолжить
+  сессию в новом worktree, Finch копирует её журнал в `~/.gigacode/projects/<папка worktree>/chats/`
+  и меняет в записях `cwd` на новую папку (`src/gigacode.rs`, `carry`). Дальше копия и оригинал
+  живут отдельно. Проверено на Qwen Code 0.29.
+- Если сборка GigaCode не знает `--resume` (Finch смотрит `gigacode --help`), Finch запускает
+  `gigacode` и первым сообщением отправляет `/resume <id>`.
+- Лента и токены читаются из журнала сессии: записи `user` (части `text`; `functionResponse` —
+  результаты инструментов, не ваши слова), `assistant` (`text`, `thought`, `functionCall`,
+  `model`, `usageMetadata`: `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`,
+  `cachedContentTokenCount`).
+- Что проверить в контуре: `gigacode --help | grep -i resume`; есть ли `usageMetadata` в строках
+  `"type":"assistant"` журнала сессии.

@@ -203,6 +203,11 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.function("fileTail", |_| Ok(to_host(&json!({"lines":[],"start":0,"end":0,"size":0}))));
     module = module.function("fileBefore", |_| Ok(to_host(&json!({"lines":[],"start":0}))));
     module = module.function("recentFiles", |_| Ok(to_host(&json!([]))));
+    module = module.function("gigacodeSessions", |_| Ok(to_host(&json!([]))));
+    module = module.function("gigacodeSession", |_| Ok(to_host(&json!({"feed":[],"usage":{"models":{}}}))));
+    module = module.function("gigacodeLogOf", |_| Ok(HostValue::Null));
+    module = module.function("gigacodeLogById", |_| Ok(HostValue::Null));
+    module = module.function("gigacodeCarry", |_| Ok(HostValue::Null));
     module = module.function("feedbackPreview", |a| {
         Ok(to_host(
             &json!({"available":true,"body":{"message":a.string(0)?,"email":a.string(1)?}}),

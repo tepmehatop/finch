@@ -183,7 +183,9 @@ the highlighted line shows where it will land.
 
 Each file is one whole window. `layout.switch` (`ctrl-shift-l`) cycles
 through them, `layout.switch {name}` picks one; `shared("layout")` is the
-shown one's name. Finch ships `main` ("Finch": spaces by machine and the
+shown one's name. Finch starts in `PA-Advanced` until the person picks a
+layout (any `layout.switch`, shared `layout.chosen`); the escape hatch still
+goes to `main`. Finch ships `main` ("Finch": spaces by machine and the
 agents list on the left, `workspace-chrome`; tabs as pills with a + menu
 that starts a terminal or any installed agent, `new-menu`; panes as cards
 with a header; Files and Changes panels on the right, `files` and

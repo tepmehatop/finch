@@ -6,7 +6,16 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout } from "finch";
+import { panes, props, run, theme, home, layout, openOverlay, terminals } from "finch";
+
+// Finch: a pane whose program is GigaCode CLI: by the program table, or by its command
+// (a GigaCode that reports itself under another name, or is started through a wrapper).
+function runsGigacode(p) {
+  if (!p?.terminal) return false;
+  if (String(p.program?.key ?? "").startsWith("gigacode")) return true;
+  const t = terminals().find((x) => x.address === p.terminal);
+  return [t?.foreground?.name, ...(t?.foreground?.argv ?? []), ...(t?.argv ?? [])].some((a) => /(^|\/)(gigacode[\w-]*|gcli)$/.test(String(a ?? "")));
+}
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -94,6 +103,11 @@ export default class Pane extends View {
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("agent.view", { terminal: p.terminal, view: v }); })
             .child(label)))))
+      // Finch: the feed of a GigaCode session (mods/feed): opens over the window, closes again.
+      .when(runsGigacode(p), (el) => el.child(div().id(`ph-feed-${pane}`).flex_none().px(7).h(20).flex().items_center().rounded(5)
+        .border_1().border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "feed", kind: "window", key: "feed", width: 540, height: 660, props: { terminal: p.terminal } }); })
+        .child("Feed")))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

@@ -584,7 +584,51 @@
     "No notifications yet.": "Пока уведомлений нет.",
     "When an agent needs you or finishes while you're looking elsewhere, it shows up here. Settings › Alerts chooses how else Finch tells you.": "Когда агент ждёт вас или заканчивает, пока вы заняты другим, это появится здесь. Как ещё Finch сообщит об этом — в «Настройки › Уведомления».",
     "now": "сейчас",
-    "An agent": "Агент"
+    "An agent": "Агент",
+    "Tokens": "Токены",
+    "Tokens of the focused GigaCode session by model, how long it ran, and the project's other sessions. In More.": "Токены выбранной сессии GigaCode по моделям, сколько она идёт и другие сессии проекта. В меню «Ещё».",
+    "Key": "Ключевые",
+    "Mine": "Мои",
+    "You": "Вы",
+    "AI": "ИИ",
+    "Sent to the agent": "Отправлено агенту",
+    "Couldn't send: the agent may be busy or waiting for an answer": "Не удалось отправить: агент занят или ждёт ответа",
+    "Couldn't send": "Не удалось отправить",
+    "Show less": "Свернуть",
+    "Show all": "Показать целиком",
+    "Remind the agent": "Напомнить агенту",
+    "Feed": "Лента",
+    "Copy all": "Копировать всё",
+    "short": "коротко",
+    "Hide short replies": "Скрыть короткие ответы",
+    "The feed is for GigaCode CLI sessions. This terminal doesn't run GigaCode.": "Лента — для сессий GigaCode CLI. В этом терминале GigaCode не запущен.",
+    "Open the feed from a GigaCode agent's pane.": "Откройте ленту из панели агента GigaCode.",
+    "No session log yet: it appears with the first message to GigaCode.": "Журнала сессии ещё нет: он появится с первым сообщением GigaCode.",
+    "Reading the session…": "Читаю сессию…",
+    "Nothing pinned yet: ☆ on a message keeps it here.": "Пока ничего не закреплено: ☆ у сообщения оставит его здесь.",
+    "Nothing here yet.": "Пока пусто.",
+    "Feed: key messages of the GigaCode session": "Лента: ключевые сообщения сессии GigaCode",
+    "Focus a GigaCode agent to see its session's tokens.": "Выберите агента GigaCode, чтобы увидеть токены его сессии.",
+    "Session tokens": "Токены сессии",
+    "running": "идёт",
+    "ran": "шла",
+    "tokens in all": "токенов всего",
+    "requests to the model": "запросов к модели",
+    "of sent tokens from cache": "отправленных токенов из кэша",
+    "Context at the last request": "Контекст при последнем запросе",
+    "Requests": "Запросы",
+    "Sent": "Отправлено",
+    "Received": "Получено",
+    "From cache": "Из кэша",
+    "This project's sessions": "Сессии этого проекта",
+    "Started with": "Первое сообщение",
+    "Last": "Последнее",
+    "Ran": "Длилась",
+    "No other sessions.": "Других сессий нет.",
+    "Sent tokens add every request's full prompt, as the model is billed. From GigaCode's session log on this computer.": "«Отправлено» складывает полный запрос каждого обращения, как его считает модель. Данные — из журнала сессии GigaCode на этом компьютере.",
+    "Start with": "С чего начать",
+    "GigaCode: new session": "GigaCode: новая сессия",
+    "Continue a GigaCode session here": "Продолжить сессию GigaCode здесь"
   },
   "patterns": [
     [
@@ -918,6 +962,26 @@
     [
       "Branch (.+)",
       "Ветка $1"
+    ],
+    [
+      "Short replies hidden: (\\d+)",
+      "Скрыто коротких ответов: $1"
+    ],
+    [
+      "(\\d+) h (\\d+) min",
+      "$1 ч $2 мин"
+    ],
+    [
+      "(\\d+) d ago",
+      "$1 дн. назад"
+    ],
+    [
+      "(\\d+) h ago",
+      "$1 ч назад"
+    ],
+    [
+      "(\\d+) min ago",
+      "$1 мин назад"
     ]
   ]
 }
