@@ -17,7 +17,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { agents, checking, exec, focused, hc, notify, props, run, setShared, shared, terminals, theme } from "finch";
-import { decide, patternFor, readDialog } from "./rules.js";
+import { decideFor, manual, patternFor, readDialog } from "./rules.js";
 
 const RULES = "finch.permissions.rules";
 const LOG = "finch.permissions.log";
@@ -100,7 +100,8 @@ export default class Permissions extends View {
       if (h && h.key === d.key && Date.now() - h.at < 6000) continue;
       const project = await projectOf(t?.foreground?.cwd || t?.cwd);
       const name = `${a.space_name || leaf(project)}`;
-      const rule = shared(AUTO) === false ? null : decide(rules(), d, project);
+      const guarded = manual(t);
+      const rule = shared(AUTO) === false ? null : decideFor(rules(), d, project, guarded);
       if (rule) {
         this.answer(a.address, d, rule.decision === "deny" ? "no" : "once");
         setShared(RULES, rules().map((x) => (x.id === rule.id ? { ...x, hits: (x.hits ?? 0) + 1, last: Date.now() } : x)));
@@ -110,7 +111,7 @@ export default class Permissions extends View {
         continue;
       }
       if (this.pending[a.address]?.d.key !== d.key) {
-        this.pending[a.address] = { d, project, name };
+        this.pending[a.address] = { d, project, name, guarded };
         addLog({ project, tool: d.tool, command: d.command, outcome: "asked" });
         cx.notify();
       }
@@ -158,6 +159,7 @@ export default class Permissions extends View {
         .child(div().id(`perm-x-${address}`).px(3).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { this.dismissed[address] = p.d.key; cx.notify(); }).child("✕")))
+      .when(Boolean(p.guarded), (el) => el.child(div().text_size(11.5).text_color(t.working).child("A question in a guarded session: Finch doesn't answer it by a rule")))
       .child(div().px(8).py(5).rounded(5).bg(t.background).text_size(12).font_family("JetBrains Mono").text_color(t.foreground).truncate().child(p.d.command || p.d.tool))
       .child(h_flex().gap(6).flex_wrap()
         .child(btn("once", "Once", "once", true))
@@ -272,7 +274,8 @@ export default class Permissions extends View {
   render() {
     const t = theme();
     if (this.panel) return this.renderPanel(t);
-    const list = shared(CARD) === false ? [] : Object.entries(this.pending).filter(([address, p]) => this.dismissed[address] !== p.d.key);
+    // A guarded session's question is always shown: nothing else answers it.
+    const list = Object.entries(this.pending).filter(([address, p]) => this.dismissed[address] !== p.d.key && (p.guarded || shared(CARD) !== false));
     if (!list.length) return div();
     return v_flex().gap(10).p(8).children(list.map(([address, p]) => this.card(t, address, p)));
   }

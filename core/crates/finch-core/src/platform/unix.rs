@@ -66,6 +66,11 @@ pub fn listen(path: &Path) -> io::Result<Listener> {
 }
 
 pub type AsyncRead = tokio::net::unix::OwnedReadHalf;
+
+/// Finch: the process that connected, if the system says.
+pub fn peer_pid(read: &AsyncRead) -> Option<u32> {
+    read.as_ref().peer_cred().ok()?.pid().and_then(|p| u32::try_from(p).ok()).filter(|p| *p > 0)
+}
 pub type AsyncWrite = tokio::net::unix::OwnedWriteHalf;
 
 /// Read EOF can be a caller's SHUT_WR: probe the reply side without sending bytes.

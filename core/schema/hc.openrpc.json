@@ -306,6 +306,52 @@
         ],
         "type": "object"
       },
+      "GuardMark": {
+        "description": "What a guarded terminal was started with (kept in its record).",
+        "properties": {
+          "hash": {
+            "description": "The approved version it runs (`sha256:…`).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "peer_command_regex": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peer_commands": {
+            "description": "\"block\": other terminals may not type commands into it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permissions": {
+            "description": "\"manual\": Finch never answers GigaCode's questions in it by a rule.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "root": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "root",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "GuardReply": {
+        "additionalProperties": true,
+        "description": "Finch project guard replies: a JSON object (see docs/project-guard.md in Finch).",
+        "type": "object"
+      },
       "HelloResult": {
         "properties": {
           "core": {
@@ -837,6 +883,17 @@
             ],
             "description": "What runs in it right now and where (null once it has finished)."
           },
+          "guard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuardMark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Finch: the project guard it was started under (guard.rs), set by the core only."
+          },
           "identity": {
             "default": "",
             "description": "Which terminal the program believes it runs in (TERM_PROGRAM and\nversion), fixed at start; XTVERSION answers with it.",
@@ -1324,6 +1381,17 @@
               }
             ],
             "description": "What runs in it right now and where (null once it has finished)."
+          },
+          "guard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuardMark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Finch: the project guard it was started under (guard.rs), set by the core only."
           },
           "identity": {
             "default": "",
@@ -2011,6 +2079,148 @@
       }
     },
     {
+      "description": "Finch project guard: projects with a `.finch/guard.json` (decided, or holding a live terminal's folder) and how each stands.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "config"
+          },
+          "message": "config"
+        }
+      ],
+      "name": "guard.list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "folders",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GuardReply"
+        }
+      }
+    },
+    {
+      "description": "Finch project guard: what turning it on for a project would give (manifest, built settings, variables, files) and how it differs from the approved version.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "config"
+          },
+          "message": "config"
+        }
+      ],
+      "name": "guard.preview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The project's folder (the one holding `.finch/guard.json`).",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "The project's folder (the one holding `.finch/guard.json`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GuardReply"
+        }
+      }
+    },
+    {
+      "description": "Finch project guard: approve the project's current version and turn its guard on. Only the app calls this.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "config"
+          },
+          "message": "config"
+        }
+      ],
+      "name": "guard.approve",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The project's folder (the one holding `.finch/guard.json`).",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "The project's folder (the one holding `.finch/guard.json`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GuardReply"
+        }
+      }
+    },
+    {
+      "description": "Finch project guard: turn a project's guard on or off (root `*`: all of it). Only the app calls this.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "config"
+          },
+          "message": "config"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        }
+      ],
+      "name": "guard.set",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The project's folder, or `*` for the guard as a whole.",
+          "name": "root",
+          "required": true,
+          "schema": {
+            "description": "The project's folder, or `*` for the guard as a whole.",
+            "type": "string"
+          }
+        },
+        {
+          "description": "`on` or `off`.",
+          "name": "state",
+          "required": true,
+          "schema": {
+            "description": "`on` or `off`.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GuardReply"
+        }
+      }
+    },
+    {
       "description": "Templates by name and description, so you can pick a role without knowing its command.",
       "errors": [],
       "name": "templates.list",
@@ -2625,6 +2835,13 @@
             "kind": "cancelled"
           },
           "message": "cancelled"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "guarded"
+          },
+          "message": "guarded"
         }
       ],
       "name": "terminal.send",
@@ -2876,6 +3093,13 @@
             "kind": "invalid_params"
           },
           "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "guarded"
+          },
+          "message": "guarded"
         }
       ],
       "name": "terminal.keys",

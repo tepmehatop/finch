@@ -706,7 +706,89 @@
     "Any model: the agent opens the file itself": "Любая модель: агент сам откроет файл",
     "Screenshot (@)": "Скриншотом (@)",
     "The model sees the picture (if it can see images)": "Модель видит картинку (если умеет работать с изображениями)",
-    "For models without images: the agent opens the file itself": "Для моделей без картинок: агент сам откроет файл"
+    "For models without images: the agent opens the file itself": "Для моделей без картинок: агент сам откроет файл",
+    "Accept": "Принять",
+    "Back to queue": "Вернуть в очередь",
+    "Copied into .finch/workflows: edit it there": "Скопировано в .finch/workflows: правьте там",
+    "Copy into the project": "Скопировать в проект",
+    "Couldn't send: the session is closed or waits for an answer": "Не удалось отправить: сессия закрыта или ждёт ответа",
+    "GigaCode isn't installed here": "GigaCode здесь не установлен",
+    "In work": "В работе",
+    "Marked done (no evidence given)": "Отмечено готовым (без доказательства)",
+    "No runs yet. Pick a workflow, type its input, Run.": "Прогонов пока нет. Выберите сценарий, введите данные, «Запустить».",
+    "Open a project on this computer to run its workflows.": "Откройте проект на этом компьютере, чтобы запускать его сценарии.",
+    "Open a project on this computer to see its tasks.": "Откройте проект на этом компьютере, чтобы увидеть его задачи.",
+    "Open session": "Открыть сессию",
+    "PA-Advanced Beta": "PA-Advanced Beta",
+    "PA-Advanced plus Tasks (a board over GigaCode sessions) and Workflows (steps in YAML), switched above the terminals. To try out.": "PA-Advanced плюс «Задачи» (доска над сессиями GigaCode) и «Сценарии» (шаги в YAML) — переключаются над терминалами. Для пробы.",
+    "Project files in .finch/workflows/*.yaml, then Finch's templates. Copy a template into the project to change it.": "Сначала файлы проекта .finch/workflows/*.yaml, затем шаблоны Finch. Чтобы изменить шаблон, скопируйте его в проект.",
+    "Queue": "Очередь",
+    "Run ▸": "Запустить ▸",
+    "Send back": "Вернуть",
+    "Start ▸": "Начать ▸",
+    "Task title (T20: autotest for SMS login)": "Заголовок (T20: автотест на вход по SMS)",
+    "Tasks": "Задачи",
+    "The agent asks you something": "Агент о чём-то спрашивает",
+    "To review": "На проверке",
+    "What to change (for Send back)": "Что изменить (для «Вернуть»)",
+    "What to do, links, acceptance: it is the agent's first message": "Что сделать, ссылки, критерии готовности — это первое сообщение агенту",
+    "What to fix": "Что исправить",
+    "Workflows": "Сценарии",
+    "Write what to change first": "Сначала напишите, что изменить",
+    "session closed": "сессия закрыта",
+    "the agent asks you something": "агент о чём-то спрашивает",
+    "the session is busy with a question; waiting": "сессия занята вопросом, ждём",
+    "until green": "до зелёного",
+    "your remark": "ваше замечание",
+    "＋ Task": "＋ Задача",
+    "Workflow finished": "Сценарий завершён",
+    "template": "шаблон",
+    "project": "проект",
+    "agent": "агент",
+    "failed": "ошибка",
+    "stopped": "остановлен",
+    "Show the sidebar (⌘B)": "Показать боковую панель (⌘B)",
+    "Show the sidebar (Ctrl+Shift+B)": "Показать боковую панель (Ctrl+Shift+B)",
+    "Guard": "Охрана",
+    "Guard is on": "Охрана включена",
+    "Guard is off": "Охрана выключена",
+    "Couldn't change the guard": "Не удалось изменить охрану",
+    "The project names no check": "В проекте не задана проверка",
+    "Add \"check\" to .finch/guard.json.": "Добавьте \"check\" в .finch/guard.json.",
+    "Turn on": "Включить",
+    "Turn off": "Выключить",
+    "Apply": "Применить",
+    "Yes, restart": "Да, перезапустить",
+    "Restart under the guard": "Перезапустить под охраной",
+    "Leave it": "Оставить",
+    "The session there closes; GigaCode starts again in the project and continues it.": "Та сессия закроется; GigaCode запустится заново в проекте и продолжит её.",
+    "Apply new version": "Применить новую версию",
+    "Check": "Проверить",
+    "Same as the approved version.": "Совпадает с одобренной версией.",
+    "Variables": "Переменные",
+    "Settings GigaCode gets": "Настройки, которые получит GigaCode",
+    "Files in the version": "Файлы версии",
+    "Manifest": "Манифест",
+    "Project guard": "Охрана проектов",
+    "A project can ask for GigaCode hooks for its own sessions only (.finch/guard.json). Sessions run the version you approved; edits in the project wait for your approval.": "Проект может попросить хуки GigaCode только для своих сессий (.finch/guard.json). Сессии работают с версией, которую вы одобрили; правки в проекте ждут вашего одобрения.",
+    "Guard projects that ask for it": "Охранять проекты, которые об этом просят",
+    "No project here asks for a guard. Open a terminal in one, or add its folder below.": "Ни один проект пока не просит охрану. Откройте в нём терминал или добавьте его папку ниже.",
+    "+ Add folder": "+ Добавить папку",
+    "It was started outside the project. Restart it under the guard: its session continues.": "Он запущен не из проекта. Перезапустите его под охраной: сессия продолжится.",
+    "Finch put the approved settings back. Something on this computer tried to change them.": "Finch вернул одобренные настройки. Что-то на этом компьютере пыталось их изменить.",
+    "can't be given": "не подключается",
+    "no manifest any more": "манифеста больше нет",
+    "not decided": "не решено",
+    "A question in a guarded session: Finch doesn't answer it by a rule": "Вопрос в охраняемой сессии: Finch не отвечает на него по правилу",
+    "Under the project guard": "Под охраной проекта",
+    "The project guard is off here": "Охрана проекта здесь выключена",
+    "GigaCode here runs without the guard its project requires": "GigaCode здесь работает без охраны, которую требует проект",
+    "The project guard can't be given here": "Охрану проекта здесь не удаётся подключить",
+    "guarding": "включена",
+    "guarding · new version": "включена · новая версия",
+    "turned off": "выключена",
+    "turned off (the project requires it)": "выключена (проект требует охрану)",
+    "Later": "Позже"
   },
   "patterns": [
     [
@@ -1084,6 +1166,102 @@
     [
       "Couldn't send: (.+)",
       "Не удалось отправить: $1"
+    ],
+    [
+      "Files of this run: (.+)",
+      "Файлы прогона: $1"
+    ],
+    [
+      "Project (.+) isn't open in Finch: open it and run again",
+      "Проект $1 не открыт в Finch: откройте его и запустите снова"
+    ],
+    [
+      "The session of step (.+) was closed",
+      "Сессия шага $1 закрыта"
+    ],
+    [
+      "Workflow finished: (.+)",
+      "Сценарий завершён: $1"
+    ],
+    [
+      "failed, try (\\d+): sent to the agent",
+      "не прошло, попытка $1: отправлено агенту"
+    ],
+    [
+      "passed on try (\\d+)",
+      "прошло с попытки $1"
+    ],
+    [
+      "until it passes, max (\\d+)",
+      "пока не пройдёт, не больше $1"
+    ],
+    [
+      "working · (.+)",
+      "работает · $1"
+    ],
+    [
+      "(.+) failed after (\\d+) tries",
+      "$1 не прошло после $2 попыток"
+    ],
+    [
+      "session (t\\d+)",
+      "сессия $1"
+    ],
+    [
+      "Evidence: (.+)",
+      "Доказательство: $1"
+    ],
+    [
+      "(.+) · version (\\w+)\\. New sessions there start under it\\.",
+      "$1 · версия $2. Новые сессии там стартуют под охраной."
+    ],
+    [
+      "GigaCode · (.+)",
+      "GigaCode · $1"
+    ],
+    [
+      "(\\S+) · (\\d+) sessions",
+      "$1 · сессий: $2"
+    ],
+    [
+      "A new version (\\w+) waits: sessions still start with (\\w+)\\.",
+      "Ждёт новая версия $1: сессии пока стартуют с $2."
+    ],
+    [
+      "(.+): what sessions get",
+      "$1: что получают сессии"
+    ],
+    [
+      "What changed since (\\w*) → (\\w+)",
+      "Что изменилось: $1 → $2"
+    ],
+    [
+      "(.+) asks to turn on its guard",
+      "Проект $1 просит включить охрану"
+    ],
+    [
+      "(.+): (\\d+) GigaCode hooks?(.*)",
+      "$1: хуков GigaCode — $2$3"
+    ],
+    [
+      "The (.+) guard has a new version",
+      "У охраны $1 новая версия"
+    ],
+    [
+      "New sessions still start with the approved (\\w*)\\. In the project now: (\\w*)\\.",
+      "Новые сессии пока стартуют с одобренной $1. В проекте сейчас: $2."
+    ],
+    [
+      "GigaCode in (.+) runs without its guard",
+      "GigaCode в $1 запущен без охраны"
+    ],
+    [
+      "The (.+) guard was changed outside Finch",
+      "Охрана $1 изменена в обход Finch"
+    ],
+    [
+      "The (.+) guard can't be given",
+      "Охрану $1 не удаётся подключить"
     ]
   ]
 }

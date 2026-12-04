@@ -27,7 +27,7 @@ pub(super) async fn terminal_run(core: Ctx<'_>, mut p: RunParams) -> Result<RunR
             p.env.insert(pager.into(), "cat".into());
         }
     }
-    let started = start(core, p, template).await?;
+    let started = start(core, p, template, super::from_afar(core)).await?;
     let id = started.id();
     let first_message = match first.filter(|text| !text.is_empty()) {
         Some(text) => Some(core.first_message(id, quiet_ready, &text, caller.as_deref()).await),
@@ -92,6 +92,7 @@ pub(super) async fn start(
     core: &Arc<Core>,
     p: RunParams,
     template: Option<crate::templates::Template>,
+    remote: bool,
 ) -> Result<Terminal, RpcError> {
     not_stopping(&core.lock())?;
     core.ensure_holder().await.map_err(|e| {
@@ -167,8 +168,9 @@ pub(super) async fn start(
         }
         st.screens.insert(id, screen);
         let resume = crate::resume::Resume::new(&core.paths.state);
-        let (env, scope) = terminal_env(core, id, &cwd, env, resume.as_ref());
+        let (env, scope, guard) = terminal_env(core, id, &cwd, env, resume.as_ref(), remote);
         let terminal = st.reg.terminals.get_mut(&id).expect("just created");
+        apply_guard(terminal, &guard);
         terminal.scope = Some(scope);
         terminal.resume = resume;
         terminal.restart_env = p.env;
@@ -218,7 +220,8 @@ pub(crate) fn terminal_env(
     cwd: &str,
     mut env: BTreeMap<String, String>,
     resume: Option<&crate::resume::Resume>,
-) -> (BTreeMap<String, String>, String) {
+    remote: bool,
+) -> (BTreeMap<String, String>, String, crate::guard::Status) {
     env.insert("HC_TERMINAL_ID".into(), crate::terminals::address(id));
     env.insert("HC_TERMINAL_SOCKET".into(), core.paths.socket.display().to_string());
     let scope = crate::sweep::token();
@@ -228,7 +231,39 @@ pub(crate) fn terminal_env(
     if let Some(resume) = resume {
         env.insert(crate::resume::TOKEN.into(), resume.token().into());
     }
-    (env, scope)
+    let guard = guard_env(core, cwd, &mut env, remote);
+    (env, scope, guard)
+}
+
+/// Finch: a terminal in a guarded project gets the guard's variables (guard.rs); any
+/// other gets none, even ones it inherited from a guarded terminal that started it.
+fn guard_env(core: &Core, cwd: &str, env: &mut BTreeMap<String, String>, remote: bool) -> crate::guard::Status {
+    use crate::guard::{Status, find_root};
+    let status = match find_root(cwd) {
+        Some(root) if remote => Status::Error {
+            root: root.to_string_lossy().into_owned(),
+            id: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            message: "the project guard works only on this computer".into(),
+        },
+        Some(_) => crate::guard::for_folder(&core.paths, &crate::guard::registry_path(), cwd, env.get("PATH").map(String::as_str)),
+        None => Status::None,
+    };
+    let ours = core.paths.state.join("guard");
+    env.retain(|k, v| !k.starts_with("FINCH_GUARD") && !(k.ends_with("_SYSTEM_SETTINGS_PATH") && std::path::Path::new(v).starts_with(&ours)));
+    if let Some(vars) = status.env() {
+        env.extend(vars.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
+    status
+}
+
+/// Records the guard a terminal started under: its mark and the `finch.guard` label.
+pub(crate) fn apply_guard(t: &mut Terminal, status: &crate::guard::Status) {
+    t.guard = status.mark();
+    t.labels.remove(crate::guard::TAMPERED);
+    match status.label() {
+        Some(label) => t.labels.insert(crate::guard::LABEL.into(), label),
+        None => t.labels.remove(crate::guard::LABEL),
+    };
 }
 
 /// The core's environment with its own terminal identity and explicit client overrides.

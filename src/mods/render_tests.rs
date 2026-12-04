@@ -209,6 +209,10 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.function("gigacodeLogById", |_| Ok(HostValue::Null));
     module = module.function("gigacodeCarry", |_| Ok(HostValue::Null));
     module = module.function("keepScreenshot", |_| Ok(HostValue::Null));
+    module = module.function("readYaml", |_| Ok(to_host(&json!({}))));
+    for name in ["guardProjects", "guardPreview", "guardApprove", "guardSet"] {
+        module = module.function(name, |_| Ok(to_host(&json!({ "enabled": true, "projects": [] }))));
+    }
     module = module.function("feedbackPreview", |a| {
         Ok(to_host(
             &json!({"available":true,"body":{"message":a.string(0)?,"email":a.string(1)?}}),
@@ -1677,7 +1681,11 @@ fn shipped_layouts_and_keys() {
         let text = std::fs::read_to_string(&path).unwrap();
         serde_json::from_str::<Node>(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         references(&serde_json::from_str::<Value>(&text).unwrap(), &mods);
-        layouts.insert(path.file_stem().unwrap().to_str().unwrap().to_owned());
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        // Finch: the beta layout is checked in every build but shipped only in a beta one.
+        if name != "PA-Advanced-Beta" || crate::edition::BETA {
+            layouts.insert(name);
+        }
     }
     assert_eq!(layouts, crate::window::shipped_layouts().into_iter().map(str::to_owned).collect());
     let mod_commands = ["ribbon.next", "md-editor.save"];

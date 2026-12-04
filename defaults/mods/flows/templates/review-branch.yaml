@@ -1,0 +1,12 @@
+name: Ревью ветки
+input: Ветка, например T20-login
+steps:
+  - id: review
+    prompt: |
+      Сделай ревью изменений ветки {input} относительно main (git diff main...{input}):
+      ошибки, нестабильные ожидания, плохие локаторы, дубли. Замечания запиши в {run}/review.md
+      с файлом и строкой. Ничего не меняй.
+  - id: decide
+    ask: Замечания — в .finch/runs/…/review.md. Исправить их?
+  - id: fix
+    prompt: Исправь замечания из {run}/review.md в ветке {input}.

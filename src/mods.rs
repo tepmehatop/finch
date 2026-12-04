@@ -1091,6 +1091,22 @@ fn read_remote_with(
     Ok(Some(String::from_utf8_lossy(&out).into_owned()))
 }
 
+/// Finch: the app's line to the core, for host functions that only the app may call
+/// (the project guard: `hc` in a terminal has no command to turn it off).
+static APP_CORE: std::sync::Mutex<Option<std::sync::Arc<crate::hc::Core>>> = std::sync::Mutex::new(None);
+
+pub fn set_app_core(core: std::sync::Arc<crate::hc::Core>) {
+    *APP_CORE.lock().unwrap() = Some(core);
+}
+
+/// Finch: a core method called from the app's own connection, off the UI thread.
+fn core_call(method: &'static str, params: Value) -> impl std::future::Future<Output = Result<HostValue, HostError>> + Send {
+    off_thread(move || {
+        let core = APP_CORE.lock().unwrap().clone().ok_or("not connected to the core yet")?;
+        core.call_timeout(method, params, Duration::from_secs(30)).map_err(|e| format!("{e:#}"))
+    })
+}
+
 /// Finch: runs `work` on its own thread and resolves with what it returns.
 fn off_thread(work: impl FnOnce() -> Result<Value, String> + Send + 'static) -> impl std::future::Future<Output = Result<HostValue, HostError>> + Send {
     let (tx, rx) = async_channel::bounded(1);
@@ -1184,6 +1200,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             "product": crate::i18n::PRODUCT,
             "edition": crate::edition::name(),
             "closed": crate::edition::CLOSED,
+            "beta": crate::edition::BETA,
             "language": crate::i18n::lang().code(),
             "languageChosen": crate::i18n::chosen().map(|l| l.code()),
         }))))
@@ -1230,6 +1247,27 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             let images = a.get(2).and_then(|v| match v { HostValue::Number(n) => Some(*n as usize), _ => None }).unwrap_or(0);
             let body = crate::feedback::draft(a.string(0)?, a.string(1)?, images, &feedback_from, &feedback_layout);
             Ok(to_host(&json!({ "body": body, "available": crate::feedback::available() })))
+        })
+        // Finch: the project guard (core guard.rs, docs/project-guard.md).
+        .async_function("guardProjects", |a| {
+            let folders: Vec<String> = strings(a.get(0));
+            Ok(core_call("guard.list", json!({ "folders": folders })))
+        })
+        .async_function("guardPreview", |a| Ok(core_call("guard.preview", json!({ "root": a.string(0)? }))))
+        .async_function("guardApprove", |a| {
+            if checking() { return Err(HostError::new("check: the guard is not changed while checking")); }
+            Ok(core_call("guard.approve", json!({ "root": a.string(0)? })))
+        })
+        .async_function("guardSet", |a| {
+            if checking() { return Err(HostError::new("check: the guard is not changed while checking")); }
+            Ok(core_call("guard.set", json!({ "root": a.string(0)?, "state": a.string(1)? })))
+        })
+        // Finch (beta): a YAML file as data, for the workflows mod (`.finch/workflows/*.yaml`).
+        .function("readYaml", |a| {
+            let path = crate::tail::expand(a.string(0)?);
+            let text = std::fs::read_to_string(&path).map_err(|e| HostError::new(format!("{}: {e}", path.display())))?;
+            let value: Value = serde_yaml::from_str(&text).map_err(|e| HostError::new(format!("{}: {e}", path.display())))?;
+            Ok(to_host(&value))
         })
         // Finch: a screenshot for an agent, from the clipboard or a dropped file (src/shots.rs).
         .function("keepScreenshot", |a| {

@@ -590,6 +590,39 @@ export function gigacodeCarry(id: string, folder: string): Promise<string>;
  *  image, or `file` (a dropped image). null when the clipboard holds no image. `path` is the
  *  project file to give the agent, `preview` an app-relative copy for `image()`. */
 export function keepScreenshot(folder: string, file?: string): { path: string; preview: string } | { error: string } | null;
+/** Finch (beta): a YAML file read as data (`~/` is the home folder). Throws with the line on a syntax error. */
+export function readYaml(path: string): unknown;
+
+/** Finch: a project that asks for a guard (`.finch/guard.json`), as the core sees it. */
+export interface GuardProject {
+  root: string;
+  id: string;
+  title?: string;
+  description?: string | null;
+  /** "on", "off", "pending" (not decided yet) or "gone" (the manifest was removed). */
+  state: "on" | "off" | "pending" | "gone";
+  /** The approved version (`sha256:…`) and the one in the folder now. */
+  approved?: string | null;
+  current?: string;
+  changed?: boolean;
+  required?: boolean;
+  hooks?: number;
+  check?: string[];
+  finch?: { permissions?: string; peer_commands?: string; peer_command_regex?: string };
+  /** Why the guard can't be given (sessions then start without it). */
+  error?: string;
+  manifest_error?: string;
+  /** Live terminals started under it. */
+  terminals: string[];
+}
+/** Projects decided about, and those holding a live terminal's folder or one of `folders`. */
+export function guardProjects(folders?: string[]): Promise<{ enabled: boolean; projects: GuardProject[] }>;
+/** What turning the guard on would give, and how it differs from the approved version. */
+export function guardPreview(root: string): Promise<{ manifest: unknown; settings: unknown; settings_error?: string; env: Record<string, string>; files: { path: string; bytes: number; sha256: string }[]; diff: { path: string; change: "added" | "removed" | "changed"; lines: string[] }[]; hash: string; approved?: string | null }>;
+/** Approve the project's current version and turn its guard on. */
+export function guardApprove(root: string): Promise<{ hash: string; snapshot: string }>;
+/** Turn a project's guard on or off; root "*" is the switch for all of it. */
+export function guardSet(root: string, state: "on" | "off"): Promise<unknown>;
 /** Finch: a GigaCode session's log by its id, or null. */
 export function gigacodeLogById(id: string): string | null;
 /** Finch: files under `dir` (up to `depth` folders deep, default 2) whose name

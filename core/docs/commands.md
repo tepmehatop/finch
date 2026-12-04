@@ -43,6 +43,7 @@ No terminal
 
 More
   templates                   list templates
+  guard ls                    Finch project guard: projects and their state (read only)
   events                      follow changes live
   server start|stop|status|restart
                               stop parks kept terminals; next start resumes them or opens shells
@@ -220,6 +221,34 @@ Usage: hc get [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc guard
+
+```text
+Finch project guard (read only: a person turns it on and off in Finch)
+
+Usage: hc guard [OPTIONS] <COMMAND>
+
+Commands:
+  ls    Projects with a .finch/guard.json and how each stands
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc guard ls
+
+```text
+Projects with a .finch/guard.json and how each stands
+
+Usage: hc guard ls [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal

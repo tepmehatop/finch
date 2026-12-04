@@ -1,0 +1,14 @@
+name: Починить падающий тест
+input: Имя теста или файла, например cart.spec.ts
+steps:
+  - id: look
+    prompt: |
+      Тест {input} падает. Разберись почему: запусти его, посмотри ошибку, скриншот и trace.
+      Причину и план исправления запиши в {run}/cause.md. Пока ничего не меняй.
+  - id: agree
+    ask: Причина и план — в .finch/runs/…/cause.md. Исправлять так?
+  - id: fix
+    prompt: Исправь по плану из {run}/cause.md.
+  - id: green
+    until: npx playwright test {input}
+    max: 4

@@ -137,6 +137,27 @@ pub fn members(tokens: &[String]) -> Vec<i32> {
     }
 }
 
+/// Finch: `pid` and the processes it descends from, nearest first.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn ancestors(pid: u32) -> Vec<u32> {
+    let parents: std::collections::HashMap<i32, i32> = processes().into_iter().map(|(p, pp, _)| (p, pp)).collect();
+    let mut chain = vec![pid];
+    let mut at = pid as i32;
+    while let Some(&up) = parents.get(&at) {
+        if up <= 1 || chain.contains(&(up as u32)) || chain.len() > 64 {
+            break;
+        }
+        chain.push(up as u32);
+        at = up;
+    }
+    chain
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn ancestors(pid: u32) -> Vec<u32> {
+    vec![pid]
+}
+
 /// Every live process as (pid, parent pid, start on `now()`'s clock or
 /// later, `u64::MAX` when unknown); zombies left out.
 #[cfg(target_os = "linux")]

@@ -864,3 +864,29 @@ pub struct RunResult {
 pub struct TemplatesResult {
     pub templates: Vec<crate::templates::TemplateInfo>,
 }
+
+/// Finch project guard: the folders to look in besides those of live terminals.
+#[derive(Deserialize, JsonSchema, Default)]
+pub struct GuardListParams {
+    #[serde(default)]
+    pub folders: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GuardRootParams {
+    /// The project's folder (the one holding `.finch/guard.json`).
+    pub root: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GuardSetParams {
+    /// The project's folder, or `*` for the guard as a whole.
+    pub root: String,
+    /// `on` or `off`.
+    pub state: String,
+}
+
+/// Finch project guard replies: a JSON object (see docs/project-guard.md in Finch).
+#[derive(Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct GuardReply(#[schemars(with = "BTreeMap<String, serde_json::Value>")] pub serde_json::Value);

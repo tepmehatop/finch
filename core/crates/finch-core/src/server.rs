@@ -86,6 +86,7 @@ pub fn serve() -> io::Result<()> {
         }
         crate::remote::start_all(&core);
         tokio::spawn(core.clone().watch_foreground());
+        tokio::spawn(core.clone().watch_guard());
         tokio::spawn(core.clone().save_when_due());
         tokio::spawn(core.clone().expire_image_answers());
         let term = platform::termination();
@@ -176,6 +177,8 @@ fn hostname() -> String {
 /// A connection starts in plain mode (one JSON-RPC message per line);
 /// a successful `hello` with `framed: true` switches it to frames.
 async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Writer) -> io::Result<()> {
+    // Finch: the process on the other end, to tell a program in a terminal from the app.
+    let peer = platform::peer_pid(&read);
     let mut read = BufReader::new(read);
     let mut line = String::new();
     let plain = std::sync::Mutex::new(None);
@@ -194,7 +197,7 @@ async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Write
         if line.trim().is_empty() {
             continue;
         }
-        let handling = handle(&core, None, Some(&plain), line.as_bytes());
+        let handling = handle(&core, None, Some(&plain), peer, line.as_bytes());
         // An exec ends when its caller goes away.
         let method = serde_json::from_str::<Value>(&line).ok().and_then(|r| r["method"].as_str().map(String::from));
         let handled = match method.as_deref() {
@@ -253,7 +256,7 @@ async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Write
     // It ends when it closes, can't be written to, or stopped reading so long
     // that its replies passed `MAX_CONTROL`.
     let result = tokio::select! {
-        result = read_frames(&core, &conn, &mut read) => result,
+        result = read_frames(&core, &conn, &mut read, peer) => result,
         _ = &mut writer => Ok(()),
         () = conn.end.notified() => Ok(()),
         () = conn.overflowed.notified() => {
@@ -363,7 +366,7 @@ async fn write_frames(core: Arc<Core>, conn: Arc<Conn>, mut write: Writer) -> io
     }
 }
 
-async fn read_frames(core: &Arc<Core>, conn: &Arc<Conn>, read: &mut Reader) -> io::Result<()> {
+async fn read_frames(core: &Arc<Core>, conn: &Arc<Conn>, read: &mut Reader, peer: Option<u32>) -> io::Result<()> {
     let u16_at = |p: &[u8], i: usize| u16::from_le_bytes([p[i], p[i + 1]]);
     // Execs and puts running for this connection by request id: they end when it
     // closes, or when it gives up on one (`$/cancelRequest`).
@@ -394,7 +397,7 @@ async fn read_frames(core: &Arc<Core>, conn: &Arc<Conn>, read: &mut Reader) -> i
                 let pending = crate::api::begin_read(conn, &request);
                 let (core, conn) = (core.clone(), conn.clone());
                 let call = async move {
-                    let handled = SEND_CANCELLED.scope(cancelled, handle(&core, Some(&conn), None, &payload)).await;
+                    let handled = SEND_CANCELLED.scope(cancelled, handle(&core, Some(&conn), None, peer, &payload)).await;
                     drop(pending);
                     if let Some(reply) = &handled.reply {
                         conn.with(|out| {
@@ -508,6 +511,7 @@ async fn handle(
     core: &Arc<Core>,
     conn: Option<&Arc<Conn>>,
     plain: Option<&std::sync::Mutex<Option<api::PlainSub>>>,
+    peer: Option<u32>,
     message: &[u8],
 ) -> Handled {
     let reply = |reply| Handled { reply: Some(reply), framed: false, stop: false };
@@ -519,7 +523,7 @@ async fn handle(
         let err = RpcError::invalid_request("missing method");
         return reply(rpc::response(request["id"].clone(), Err(err)));
     };
-    let call = api::Call { core, conn, plain };
+    let call = api::Call { core, conn, plain, peer };
     let params = crate::remote::from_peer(core, conn, request["params"].clone());
     let result = match crate::remote::route(core, method, &params) {
         _ if method == "$/orphaned" => crate::remote::orphaned(core, conn, &params).await,

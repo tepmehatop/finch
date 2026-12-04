@@ -62,7 +62,9 @@ if [[ $os == linux ]]; then export TMPDIR=${TMPDIR:-/var/tmp}; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p dist
-out="dist/finch-$edition-$target.tar.gz"
+# Finch: FINCH_BETA=1 builds the beta (the same app plus the PA-Advanced Beta layout), packed apart.
+beta=""; [[ ${FINCH_BETA:-} == 1 ]] && beta="-beta"
+out="dist/finch-$edition$beta-$target.tar.gz"
 
 if [[ $os == linux ]]; then
   name="finch-$edition"

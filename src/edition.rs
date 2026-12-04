@@ -10,6 +10,10 @@
 /// True in the closed-network edition.
 pub const CLOSED: bool = cfg!(finch_closed);
 
+/// Finch: a beta build (`FINCH_BETA=1`): the same app plus the PA-Advanced Beta layout,
+/// installed over the regular one.
+pub const BETA: bool = cfg!(finch_beta);
+
 pub fn name() -> &'static str {
     if CLOSED { "closed" } else { "full" }
 }

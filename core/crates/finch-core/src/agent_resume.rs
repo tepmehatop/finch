@@ -99,7 +99,7 @@ pub fn argv(t: &Terminal, shell: &[String]) -> Option<Vec<String>> {
     if cfg!(windows) {
         return None;
     }
-    let fg = t.foreground.as_ref()?;
+    let fg = t.foreground.as_ref().or(t.lost_foreground.as_ref())?;
     let sh = shell.first()?.clone();
     let family = crate::title_status::app(t).or_else(|| {
         t.status.as_ref().and_then(|s| match s.app.as_str() {
@@ -108,6 +108,14 @@ pub fn argv(t: &Terminal, shell: &[String]) -> Option<Vec<String>> {
             "qwen" | "qwen-code" => Some("qwen"),
             _ => None,
         })
+    });
+    // Finch: a lost program's status is gone; its name still tells the family, and the
+    // family's command falls back to the very program that ran when the name isn't on PATH.
+    let family = family.or_else(|| match agent(fg)?.split(' ').next()? {
+        "gigacode" => Some("gigacode"),
+        "gigacode-qa" => Some("gigacode-qa"),
+        "qwen" => Some("qwen"),
+        _ => None,
     });
     let command = match family {
         Some(app) => gigacode_family(app, fg, t.agent_session.as_deref()),
@@ -191,5 +199,19 @@ mod tests {
         t.agent_session = Some("s1".into());
         let a = argv(&t, &shell).unwrap();
         assert!(a[2].contains("then gigacode --approval-mode default --resume s1; else /opt/corp/bin/gc --approval-mode default --resume s1; fi"), "{}", a[2]);
+    }
+
+    #[test]
+    fn a_lost_kept_agent_is_resumed_from_what_ran_in_front() {
+        let mut reg = crate::terminals::Registry::default();
+        let new = crate::terminals::NewTerminal { argv: vec!["zsh".into()], cwd: "/".into(), keep: true, ..Default::default() };
+        let id = reg.create(new, 0).unwrap();
+        let t = reg.terminals.get_mut(&id).unwrap();
+        t.foreground = Some(Foreground { pid: 77, name: "gigacode".into(), argv: vec!["gigacode".into()], cwd: "/w".into() });
+        reg.finish(id, None, None, "holder_lost", 1);
+        let t = &reg.terminals[&id];
+        assert!(t.is_live() && t.foreground.is_none());
+        let argv = argv(t, &["/bin/zsh".to_owned()]).expect("the agent comes back");
+        assert!(argv[2].contains("then gigacode --continue; else gigacode --continue"), "{argv:?}");
     }
 }

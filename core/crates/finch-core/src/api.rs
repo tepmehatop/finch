@@ -38,7 +38,7 @@ use put::*;
 pub use put::{begin_read, forget_puts};
 mod waiting;
 use run::*;
-pub(crate) use run::{child_env, not_stopping, tail, terminal_env};
+pub(crate) use run::{apply_guard, child_env, not_stopping, tail, terminal_env};
 pub use types::*;
 use waiting::*;
 
@@ -55,6 +55,8 @@ pub struct Call<'a> {
     pub conn: Option<&'a Arc<crate::wire::Conn>>,
     /// Where a plain connection receives its subscription.
     pub plain: Option<&'a std::sync::Mutex<Option<PlainSub>>>,
+    /// Finch: the calling process, when the system says (a local socket).
+    pub peer: Option<u32>,
 }
 
 impl std::ops::Deref for Call<'_> {
@@ -82,6 +84,18 @@ methods! { Ctx<'_>;
     "terminal.run" => terminal_run, RunParams => RunResult,
         "Start a program in a new terminal; or, when argv[0] names a template, start its command and send its body plus the rest of argv as the first message once the agent is ready. Returns once it runs (and the first message is sent or not).",
         errors ["invalid_params", "name_taken", "spawn_failed", "unavailable", "invalid_template", "not_found", "machine_unknown", "config"];
+    "guard.list" => guard_list, GuardListParams => GuardReply,
+        "Finch project guard: projects with a `.finch/guard.json` (decided, or holding a live terminal's folder) and how each stands.",
+        errors ["config"];
+    "guard.preview" => guard_preview, GuardRootParams => GuardReply,
+        "Finch project guard: what turning it on for a project would give (manifest, built settings, variables, files) and how it differs from the approved version.",
+        errors ["config"];
+    "guard.approve" => guard_approve, GuardRootParams => GuardReply,
+        "Finch project guard: approve the project's current version and turn its guard on. Only the app calls this.",
+        errors ["config"];
+    "guard.set" => guard_set, GuardSetParams => GuardReply,
+        "Finch project guard: turn a project's guard on or off (root `*`: all of it). Only the app calls this.",
+        errors ["config", "invalid_params"];
     "templates.list" => templates_list, Empty => TemplatesResult,
         "Templates by name and description, so you can pick a role without knowing its command.",
         errors [];
@@ -110,13 +124,13 @@ methods! { Ctx<'_>;
         errors ["not_found", "machine_unknown", "finished", "unavailable", "needs_framed"];
     "terminal.send" => terminal_send, SendParams => SendResult,
         "Paste text and press Enter after a person sends or clears their draft (at most 60 s since their last key), otherwise after ~3 s of quiet. Keys pressed during delivery are held, then delivered. Refuses a blocked program unless `force`.",
-        errors ["not_found", "machine_unknown", "finished", "unavailable", "blocked", "status_mismatch", "invalid_params", "config", "cancelled"];
+        errors ["not_found", "machine_unknown", "finished", "unavailable", "blocked", "status_mismatch", "invalid_params", "config", "cancelled", "guarded"];
     "terminal.wait" => terminal_wait, WaitParams => crate::wait::WaitResult,
         "Wait until the program is not working (any word but working, or it exited/was lost); already not working returns at once. A program that never reported status is working until it exits. After a send from the same caller, waits for the turn that send started. A message to the caller also ends it: ended false, reason message, from = sender. A timeout is a check-in: ended false, current status.",
         errors ["not_found", "machine_unknown", "invalid_params", "needs_target", "config", "unavailable"];
     "terminal.keys" => terminal_keys, KeysParams => KeysResult,
         "Press named keys, encoded for the program's current keyboard modes, after ~3 s of quiet. Does not wait for an unsent draft.",
-        errors ["not_found", "machine_unknown", "finished", "unavailable", "invalid_params"];
+        errors ["not_found", "machine_unknown", "finished", "unavailable", "invalid_params", "guarded"];
     "terminal.interrupt" => terminal_interrupt, InterruptParams => InterruptResult,
         "Press the stop key (esc if it reports status, else ctrl+c), then report what was observed. Never escalates.",
         errors ["not_found", "machine_unknown", "finished", "unavailable", "invalid_params"];
@@ -378,6 +392,9 @@ async fn terminal_keep(core: Ctx<'_>, p: KeepParams) -> Result<Public, RpcError>
 
 async fn terminal_label(core: Ctx<'_>, p: LabelParams) -> Result<Public, RpcError> {
     let id = resolve(core, &p.terminal)?;
+    if p.labels.iter().any(|Label(k, _)| k == crate::guard::LABEL || k.starts_with("finch.guard.")) {
+        return Err(RpcError::invalid_params("finch.guard labels are the core's own"));
+    }
     {
         let mut st = core.lock();
         let was = st.reg.terminals.get(&id).cloned();
@@ -485,6 +502,7 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
 async fn terminal_send(core: Ctx<'_>, p: SendParams) -> Result<SendResult, RpcError> {
     let timeout = wait_timeout(core, p.timeout)?; // checked before anything is typed
     let id = resolve(core, &p.terminal)?;
+    guarded(core, id, p.caller.as_deref(), |mark| crate::guard::blocks(mark, &p.text))?;
     let text = core.tagged(p.caller.as_deref(), id, &p.text, false);
     let sent = core.send(id, &text, p.force, p.only_if.map(|w| word(&w)).as_deref()).await?;
     if let Some(child) = p.caller.as_deref().and_then(crate::terminals::parse_id) {
@@ -527,6 +545,112 @@ async fn terminal_send(core: Ctx<'_>, p: SendParams) -> Result<SendResult, RpcEr
     Ok(SendResult { status: sent.status, turn: sent.turn, started: sent.started, wait })
 }
 
+/// Finch: the terminal a call comes from: the caller it names, or the terminal whose program
+/// the calling process descends from (a program can leave out its own name, not its parents).
+fn sender_terminal(core: Ctx<'_>, caller: Option<&str>) -> Option<String> {
+    if let Some(c) = caller {
+        if c.contains('/') {
+            return Some(c.into());
+        }
+        if let Some(id) = crate::terminals::parse_id(c)
+            && core.lock().reg.terminals.contains_key(&id)
+        {
+            return Some(crate::terminals::address(id));
+        }
+    }
+    let chain = crate::sweep::ancestors(core.peer?);
+    let st = core.lock();
+    st.reg.terminals.values().filter(|t| t.is_live()).find(|t| t.pid.is_some_and(|p| chain.contains(&p))).map(|t| t.address.clone())
+}
+
+/// Finch: a guarded terminal takes commands only from a person (the app), never from a
+/// program in a terminal, its own included.
+fn guarded(
+    core: Ctx<'_>,
+    id: u32,
+    caller: Option<&str>,
+    blocks: impl Fn(&crate::guard::GuardMark) -> bool,
+) -> Result<(), RpcError> {
+    let mark = core.lock().reg.terminals.get(&id).and_then(|t| t.guard.clone());
+    let Some(mark) = mark.filter(|m| blocks(m)) else { return Ok(()) };
+    if from_afar(core) || sender_terminal(core, caller).is_some() {
+        return Err(RpcError::new(
+            "guarded",
+            format!("{} is under the {} project guard: only a person gives it commands", crate::terminals::address(id), mark.id),
+            "send it plain text, without the command; a person types commands there",
+        ));
+    }
+    Ok(())
+}
+
+fn guard_error(e: String) -> RpcError {
+    RpcError::new("config", e, "see .finch/guard.json in the project")
+}
+
+/// Folders of live terminals here: where projects with a guard may be.
+fn live_folders(core: Ctx<'_>) -> Vec<String> {
+    let st = core.lock();
+    let mut folders: Vec<String> = st
+        .reg
+        .terminals
+        .values()
+        .filter(|t| t.is_live())
+        .flat_map(|t| [Some(t.cwd.clone()), t.last_cwd.clone(), t.foreground.as_ref().map(|f| f.cwd.clone())])
+        .flatten()
+        .collect();
+    folders.sort();
+    folders.dedup();
+    folders
+}
+
+async fn guard_list(core: Ctx<'_>, p: GuardListParams) -> Result<GuardReply, RpcError> {
+    let mut folders = live_folders(core);
+    folders.extend(p.folders);
+    let paths = core.paths.clone();
+    let GuardReply(mut v) = guard_blocking(move || crate::guard::list(&paths, &crate::guard::registry_path(), &folders)).await?;
+    // Which live terminals run under each project's guard.
+    let st = core.lock();
+    for project in v["projects"].as_array_mut().into_iter().flatten() {
+        let root = project["root"].as_str().unwrap_or_default().to_owned();
+        let terminals: Vec<&str> = st
+            .reg
+            .terminals
+            .values()
+            .filter(|t| t.is_live() && t.guard.as_ref().is_some_and(|g| g.root == root))
+            .map(|t| t.address.as_str())
+            .collect();
+        project["terminals"] = json!(terminals);
+    }
+    Ok(GuardReply(v))
+}
+
+async fn guard_preview(core: Ctx<'_>, p: GuardRootParams) -> Result<GuardReply, RpcError> {
+    let paths = core.paths.clone();
+    guard_blocking(move || crate::guard::preview(&paths, &crate::guard::registry_path(), &p.root)).await
+}
+
+async fn guard_approve(core: Ctx<'_>, p: GuardRootParams) -> Result<GuardReply, RpcError> {
+    let path = crate::platform::program_env().await.get("PATH").cloned();
+    let paths = core.paths.clone();
+    guard_blocking(move || crate::guard::approve(&paths, &crate::guard::registry_path(), &p.root, path.as_deref())).await
+}
+
+async fn guard_set(core: Ctx<'_>, p: GuardSetParams) -> Result<GuardReply, RpcError> {
+    let path = crate::platform::program_env().await.get("PATH").cloned();
+    let paths = core.paths.clone();
+    guard_blocking(move || crate::guard::set(&paths, &crate::guard::registry_path(), &p.root, &p.state, path.as_deref())).await
+}
+
+async fn guard_blocking(
+    work: impl FnOnce() -> Result<serde_json::Value, String> + Send + 'static,
+) -> Result<GuardReply, RpcError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| RpcError::new("internal", e.to_string(), "try again"))?
+        .map(GuardReply)
+        .map_err(guard_error)
+}
+
 async fn machine_exec(core: Ctx<'_>, p: ExecParams) -> Result<ExecResult, RpcError> {
     crate::exec::run(core, p, from_afar(core)).await
 }
@@ -556,6 +680,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, RpcError> + S
 
 async fn terminal_keys(core: Ctx<'_>, p: KeysParams) -> Result<KeysResult, RpcError> {
     let id = resolve(core, &p.terminal)?;
+    guarded(core, id, p.caller.as_deref(), |mark| crate::guard::blocks_keys(mark, &p.keys))?;
     let (status, turn) = core.keys(id, &p.keys).await?;
     core.saw(p.caller.as_deref(), id);
     core.flush_observed().await?;

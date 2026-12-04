@@ -92,6 +92,11 @@ enum Cmd {
     Events(SubscribeParams),
     /// Templates you can run by name (~/.config/finch-core/templates).
     Templates,
+    /// Finch project guard (read only: a person turns it on and off in Finch).
+    Guard {
+        #[command(subcommand)]
+        action: GuardCmd,
+    },
     /// Swap this hc for another build and restart (terminals keep running).
     Update {
         /// A finch-core binary to use (default: download the latest release).
@@ -122,6 +127,13 @@ enum Cmd {
         #[arg(long)]
         socket: std::path::PathBuf,
     },
+}
+
+/// `hc guard …`: Finch's project guard, read only.
+#[derive(Subcommand)]
+enum GuardCmd {
+    /// Projects with a .finch/guard.json and how each stands.
+    Ls,
 }
 
 const HELP: &str = include_str!("help.txt");
@@ -552,6 +564,26 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
             };
             Out { json: r, human }
         }
+        Cmd::Guard { action: GuardCmd::Ls } => {
+            let r = call("guard.list", json!({}))?;
+            let rows: Vec<String> = r["projects"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|p| {
+                    let s = |k: &str| p[k].as_str().unwrap_or("").to_owned();
+                    let version = s("approved").trim_start_matches("sha256:").chars().take(8).collect::<String>();
+                    let note = match (p["error"].as_str(), p["changed"].as_bool()) {
+                        (Some(e), _) => format!("error: {e}"),
+                        (_, Some(true)) => "a newer version waits for approval".into(),
+                        _ => String::new(),
+                    };
+                    format!("{:<16} {:<8} {:<9} {}  {}", s("id"), s("state"), if version.is_empty() { "-".into() } else { version }, s("root"), note)
+                })
+                .collect();
+            let human = if rows.is_empty() { "no project here asks for a guard (.finch/guard.json)".into() } else { rows.join("\n") };
+            Out { json: r, human }
+        }
         Cmd::Schema => {
             let r = call("rpc.discover", json!({}))?;
             let human = serde_json::to_string_pretty(&r).unwrap_or_default();
@@ -844,6 +876,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("file edit", "file.edit"),
     ("events", "events.subscribe"),
     ("templates", "templates.list"),
+    ("guard ls", "guard.list"),
     ("schema", "rpc.discover"),
     ("server start", "server.status"),
     ("server status", "server.status"),
@@ -865,6 +898,10 @@ pub const API_ONLY: &[&str] = &[
     "terminal.put_chunk",
     "terminal.put_finish",
     "terminal.put_abort",
+    // Finch: the person decides in the app; the model in a terminal gets no command for it.
+    "guard.preview",
+    "guard.approve",
+    "guard.set",
 ];
 
 #[cfg(test)]

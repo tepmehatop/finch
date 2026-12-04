@@ -113,8 +113,10 @@ impl Core {
                     (None, argv, cwd)
                 }
             };
+            t.lost_foreground = None;
             let resuming = launch.is_some();
-            let (env, scope) = crate::api::terminal_env(&self, id, &cwd, env, resume.as_ref());
+            let (env, scope, guard) = crate::api::terminal_env(&self, id, &cwd, env, resume.as_ref(), false);
+            crate::api::apply_guard(t, &guard);
             if let Some(resume) = &mut resume {
                 resume.rearmed = resuming;
                 resume.launch = launch;

@@ -318,6 +318,14 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "guard-watch",
+      "content": {
+        "mod": "guard"
+      },
+      "edge": "bottom",
+      "align": "end"
     }
   ]
 }

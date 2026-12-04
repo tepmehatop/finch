@@ -93,3 +93,15 @@ export function patternFor(d, option) {
   const root = d.roots[0] ?? d.command.split(/\s+/)[0];
   return root ? `${root} *` : "*";
 }
+
+/**
+ * Finch: in a session under a project guard that keeps questions for a person
+ * (`.finch/guard.json` finch.permissions "manual"), a rule may only deny: an "allow"
+ * would answer, for the person, a question the guard meant for them.
+ */
+export function decideFor(rules, d, project, guarded) {
+  return decide(guarded ? (rules ?? []).filter((r) => r.decision === "deny") : rules, d, project);
+}
+
+/** Whether a terminal record is guarded with questions kept for a person. */
+export const manual = (t) => t?.guard?.permissions === "manual";

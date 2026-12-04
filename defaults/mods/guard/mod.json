@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "title": "Project guard",
+  "palette": [
+    {
+      "title": "Project guard",
+      "command": "tab.new",
+      "args": {
+        "mod": "guard",
+        "name": "Guard",
+        "props": { "role": "panel" }
+      },
+      "words": "guard hooks project protection охрана"
+    }
+  ]
+}

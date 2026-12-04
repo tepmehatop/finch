@@ -3,6 +3,16 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "finch";
 
+// Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
+// on green, off grey, red without a guard it should have, error yellow).
+const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+function guardShield(addresses) {
+  const all = shared("finch.guard.shields") ?? {};
+  return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
+}
+const shieldColor = (kind, t) => ({ on: t.done, red: t.blocked, error: "#d4a72c" })[kind] ?? t.dim;
+const shieldTip = { on: "Under the project guard", off: "The project guard is off here", red: "GigaCode here runs without the guard its project requires", error: "The project guard can't be given here" };
+
 // Finch: a soft tint of a status color for a row or tab that needs a look (Settings › Alerts).
 const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 import { find } from "../actions/engine.js";
@@ -79,6 +89,7 @@ export const tabBarMethods = {
 
   tabItem(tab, space, ps, t) {
     const icon = this.tabIcon(tab, ps, t);
+    const guard = guardShield(ps.filter((p) => p.tab === tab.id).map((p) => p.terminal));
     const drag = this.tabDrag;
     return h_flex()
       .id(`tab-${tab.id}`)
@@ -116,6 +127,9 @@ export const tabBarMethods = {
           .truncate()
           .tooltip(tab.name)
           .child(tab.zoomed ? `${tab.name} Z` : tab.name),
+      )
+      .when(Boolean(guard), (el) =>
+        el.child(div().id(`guard-${tab.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))),
       )
       .when(tab.status === "working", (el) =>
         el.child(Icon("spinner", 12).text_color(t.working).spin(900)),
@@ -225,6 +239,13 @@ export const tabBarMethods = {
       .on_hover((hovered, cx) => {
         if (!hovered) this.cancelDrags(cx);
       })
+      // Finch: the sidebar hidden (Ctrl+Shift+B / ⌘B): a button brings it back.
+      .when(Boolean(find(layout(), "sidebar")?.hidden), (el) => el.child(div().id("show-sidebar").flex_none().size(26).flex().items_center().justify_center().rounded(6)
+        .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+        .tooltip(window()?.platform === "macos" ? "Show the sidebar (⌘B)" : "Show the sidebar (Ctrl+Shift+B)")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("layout.show", { id: "sidebar" }))
+        .child(svg("mods/workspace-chrome/panel-left.svg").size(15))))
       .child(this.renderTabList(t))
       .child(this.renderToolbar(t));
     if (window()?.buttons) bar.children(this.windowButtons());

@@ -146,6 +146,14 @@ pub struct Terminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub(crate) agent_session: Option<String>,
+    /// Finch: what ran in front when its program was lost, for recovery to bring the agent
+    /// back (`foreground` is cleared then: nothing runs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub(crate) lost_foreground: Option<crate::foreground::Foreground>,
+    /// Finch: the project guard it was started under (guard.rs), set by the core only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<crate::guard::GuardMark>,
 }
 
 impl Terminal {
@@ -318,6 +326,8 @@ impl Registry {
                 foreground: None,
                 afar: Default::default(),
                 agent_session: None,
+                lost_foreground: None,
+                guard: None,
                 template: new.template.map(|t| t.name),
                 first_message: None,
                 holder: None,
@@ -371,7 +381,11 @@ impl Registry {
             t.signal = signal;
             t.reason = Some(reason.into());
             t.finished_ms = (!pending).then_some(now_ms);
-            t.foreground = None;
+            // Finch: a kept terminal comes back; what ran in it tells recovery which agent to resume.
+            let lost = t.foreground.take();
+            if pending && lost.is_some() {
+                t.lost_foreground = lost;
+            }
         }
     }
 

@@ -33,6 +33,7 @@ No terminal
 
 More
   templates                   list templates
+  guard ls                    Finch project guard: projects and their state (read only)
   events                      follow changes live
   server start|stop|status|restart
                               stop parks kept terminals; next start resumes them or opens shells

@@ -2,6 +2,16 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, finch } from "finch";
 
+// Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
+// on green, off grey, red without a guard it should have, error yellow).
+const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+function guardShield(addresses) {
+  const all = shared("finch.guard.shields") ?? {};
+  return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
+}
+const shieldColor = (kind, t) => ({ on: t.done, red: t.blocked, error: "#d4a72c" })[kind] ?? t.dim;
+const shieldTip = { on: "Under the project guard", off: "The project guard is off here", red: "GigaCode here runs without the guard its project requires", error: "The project guard can't be given here" };
+
 // Finch: a soft tint of a status color for a row or tab that needs a look.
 const tint = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 
@@ -125,6 +135,7 @@ export default class Tabs extends View {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead);
+      const guard = guardShield(panes().filter(p => p.tab === c.id).map(p => p.terminal));
       return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
@@ -139,6 +150,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(guard), el => el.child(div().id(`guard-${c.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         // Finch: a tab whose agent needs you or finished unseen (Settings › Alerts): its dot pulses while it waits.
         .when(Boolean(c.attention), el => el.child(div().size(7).rounded(4).flex_none().bg(t[c.attention]).when(c.attention === "blocked", d => d.loop("opacity", { from: 0.35, to: 1, period: 900 }))))
@@ -168,6 +180,13 @@ export default class Tabs extends View {
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
+      // Finch: the sidebar hidden (Ctrl+Shift+B / ⌘B): a button brings it back; without one it was lost.
+      .when(Boolean(sidebar?.hidden), el => el.child(div().id("show-sidebar").flex_none().size(26).flex().items_center().justify_center().rounded(6)
+        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+        .tooltip(window()?.platform === "macos" ? "Show the sidebar (⌘B)" : "Show the sidebar (Ctrl+Shift+B)")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("layout.show", { id: "sidebar" }))
+        .child(svg("mods/workspace-chrome/panel-left.svg").size(15))))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))

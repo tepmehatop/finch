@@ -9,6 +9,16 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, terminals, finch } from "finch";
 
+// Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
+// on green, off grey, red without a guard it should have, error yellow).
+const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+function guardShield(addresses) {
+  const all = shared("finch.guard.shields") ?? {};
+  return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
+}
+const shieldColor = (kind, t) => ({ on: t.done, red: t.blocked, error: "#d4a72c" })[kind] ?? t.dim;
+const shieldTip = { on: "Under the project guard", off: "The project guard is off here", red: "GigaCode here runs without the guard its project requires", error: "The project guard can't be given here" };
+
 // Finch: the side panels behind More, the same in every layout: [id, English, icon, Russian].
 const FINCH_PANELS = [
   ["asks", "Questions", "frame/welcome/messages.svg", "Вопросы"],
@@ -103,6 +113,7 @@ export default class Tabs extends View {
       const name = conversation || (unified && automatic ? (program?.agent ? program.name : L("Terminal", "Терминал")) + ` ${i + 1}` : /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name);
       // Agency: the active tab has the one neutral selected fill.
       const deco = agency() && c.active;
+      const guard = guardShield(tabPanes.map(p => p.terminal));
       return h_flex().id(`tab-${c.id}`).h(metric("tabs.row")).px(10).gap(7).rounded(radius(7)).items_center().flex_none().text_size(fontSize("tabs.body"))
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
@@ -124,6 +135,7 @@ export default class Tabs extends View {
         })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(guard), el => el.child(div().id(`guard-${c.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))))
         .when(status === "working", el => el.child(activitySpinner(googleActivityColor(source, byAddress), agency() ? accentOf(source?.program, t) : t.working)))
         .when(status === "blocked" || status === "done", el => el.child(div().size(6).rounded(radius(3)).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg(icon("close", "mods/pane/close.svg")).size(agency() ? 15 : 12))));
@@ -160,6 +172,13 @@ export default class Tabs extends View {
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) unified ? nextProjectTab(e.delta.y > 0 ? -1 : 1) : run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+      // Finch: the sidebar hidden (Ctrl+Shift+B / ⌘B): a button brings it back; without one it was lost.
+      .when(Boolean(sidebar?.hidden), el => el.child(div().id("show-sidebar").flex_none().size(26).flex().items_center().justify_center().rounded(6)
+        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+        .tooltip(window()?.platform === "macos" ? "Show the sidebar (⌘B)" : "Show the sidebar (Ctrl+Shift+B)")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("layout.show", { id: "sidebar" }))
+        .child(svg("mods/workspace-chrome/panel-left.svg").size(15))))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))

@@ -2,7 +2,18 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, home } from "finch";
+import { panes, props, run, home, shared } from "finch";
+
+// Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
+// on green, off grey, red without a guard it should have, error yellow).
+const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+function guardShield(addresses) {
+  const all = shared("finch.guard.shields") ?? {};
+  return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
+}
+const shieldColor = (kind, t) => ({ on: t.done, red: t.blocked, error: "#d4a72c" })[kind] ?? t.dim;
+const shieldTip = { on: "Under the project guard", off: "The project guard is off here", red: "GigaCode here runs without the guard its project requires", error: "The project guard can't be given here" };
+
 
 
 function folder(cwd) {
@@ -52,6 +63,10 @@ export default class TerminalsPane extends View {
       .when(Boolean(g?.icon), (el) =>
         el.child(g.tint ? svg(g.icon).size(16).flex_none().text_color("#d6d8db") : image(g.icon).w(15).h(15).flex_none()),
       )
+      .when(Boolean(guardShield([p.terminal])), (el) => {
+        const kind = guardShield([p.terminal]);
+        return el.child(div().id(`tm-guard-${pane}`).flex_none().tooltip(shieldTip[kind]).child(svg("mods/guard/shield.svg").size(14).text_color(({ on: "#3fb950", red: "#f85149", error: "#d4a72c" })[kind] ?? "#8b8f95")));
+      })
       .child(div().flex_none().max_w(320).truncate().font_semibold().text_color(p.focused ? "#e8e9eb" : "#a9adb3").child(title))
       .child(div().flex_1().truncate().text_color("#8b8f95").child(dir))
       .child(this.button(`th-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))

@@ -46,6 +46,12 @@ fn main() {
         Ok("full") | Ok("") | Err(_) => {}
         Ok(other) => panic!("FINCH_EDITION must be full or closed, not {other:?}"),
     }
+    // Finch: FINCH_BETA=1 adds the beta layout (kanban and workflows) to the shipped ones.
+    println!("cargo::rustc-check-cfg=cfg(finch_beta)");
+    println!("cargo:rerun-if-env-changed=FINCH_BETA");
+    if std::env::var("FINCH_BETA").as_deref() == Ok("1") {
+        println!("cargo:rustc-cfg=finch_beta");
+    }
     let base = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     embed(&base, "defaults/mods", "DEFAULT_MODS", "default_mods.rs");
     embed(&base, "defaults/icons", "DEFAULT_ICONS", "default_icons.rs");

@@ -46,13 +46,15 @@ const EXTRA_LAYOUTS = [
   { id: "PA-Advanced", title: "PA-Advanced", about: "Projects, worktrees and agent sessions in one tree; files with an editor and Markdown preview; search; Git." },
   { id: "PA-Light", title: "PA-Light", about: "The same, lighter: fewer panels." },
   { id: "estro", title: "Estro", about: "All the Better mods in one window: spaces and agents on the left, files and changes on the right." },
+  // Finch: only in a beta build.
+  ...(finch()?.beta ? [{ id: "PA-Advanced-Beta", title: "PA-Advanced Beta", about: "PA-Advanced plus Tasks (a board over GigaCode sessions) and Workflows (steps in YAML), switched above the terminals. To try out." }] : []),
 ];
 const LANGUAGES = [
   ["en", "English"],
   ["ru", "Русский"],
 ];
 
-const LOOKS = { main: "Finch", terminals: "Terminals", win98: "Finch 98", "PA-Advanced": "PA-Advanced", "PA-Light": "PA-Light", estro: "Estro" };
+const LOOKS = { main: "Finch", terminals: "Terminals", win98: "Finch 98", "PA-Advanced": "PA-Advanced", "PA-Advanced-Beta": "PA-Advanced Beta", "PA-Light": "PA-Light", estro: "Estro" };
 const APPEARANCES = [
   [null, "System"],
   ["light", "Light"],

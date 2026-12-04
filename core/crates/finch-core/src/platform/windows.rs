@@ -319,6 +319,11 @@ impl Listener {
 }
 
 pub type AsyncRead = tokio::io::ReadHalf<tokio::net::windows::named_pipe::NamedPipeServer>;
+
+/// Finch: not asked on Windows (the project guard is for macOS and Linux).
+pub fn peer_pid(_: &AsyncRead) -> Option<u32> {
+    None
+}
 pub type AsyncWrite = tokio::io::WriteHalf<tokio::net::windows::named_pipe::NamedPipeServer>;
 
 // Duplex named pipes cannot half-close: read EOF means the client disconnected.
