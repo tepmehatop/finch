@@ -78,6 +78,16 @@ function title(tab, l, terminal) {
   const telling = live && !sameId(live, l) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
+// Finch: the tab's status mark, for a session card: a spinner while it works, a square
+// while it waits for you, a dot when it finished unseen.
+function statusMark(t, a, all) {
+  const st = a.status;
+  if (st === "working") return activitySpinner(googleActivityColor(a, new Map(all.map((x) => [x.address, x]))), agency() ? accentOf(a.program, t) : t.working);
+  if (st === "blocked") return div().size(7).flex_none().bg(t.blocked).loop("opacity", { from: 0.35, to: 1, period: 900 });
+  if (st === "done") return div().size(7).flex_none().rounded(4).bg(t.done);
+  return div();
+}
+
 // Finch: a soft tint of a status color, for a card that needs a look.
 const soft = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? `${c}26` : c);
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -507,6 +517,8 @@ export class Agents {
             cx.notify();
           }))
           .when(!art && Boolean(pic), el => el.child(pic))
+          // Finch: the same status mark as the session's tab, beside its icon.
+          .when(!art, el => el.gap(4).child(statusMark(t, a, all)))
           .when(art, el => el.child(div().size(44).flex_none().relative().overflow_hidden()
             .child(image(artPath(a.program?.key, a.status)).absolute().top(0)
               .left(-44 * artFrame(a.program?.key, a.status, this.tick + i * 5, now - (this.flaskDoneSince.get(a.address) ?? 0))).w(44 * ART_FRAMES).h(44)))))

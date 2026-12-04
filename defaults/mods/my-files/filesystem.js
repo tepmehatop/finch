@@ -10,7 +10,8 @@ export const onWindows = (on = null) => !on && window()?.platform === "windows";
 export const onMac = (on = null) => !on && window()?.platform === "macos";
 // A shortcut as people read it on this platform: shortcut("⌘⇧O", "Ctrl+Shift+S").
 export const shortcut = (mac, pc) => onMac() ? mac : pc;
-export const thisComputer = () => onWindows() ? L("THIS PC", "ЭТОТ ПК") : L("THIS MAC", "ЭТОТ MAC");
+// Finch: by the system it runs on (Linux was called "This Mac").
+export const thisComputer = () => onWindows() ? L("THIS PC", "ЭТОТ ПК") : window()?.platform === "macos" ? L("THIS MAC", "ЭТОТ MAC") : L("THIS COMPUTER", "ЭТОТ КОМПЬЮТЕР");
 
 // ── Paths ──
 // Unix paths use "/". A Windows path (C:\x, \\server\share\x) may use either

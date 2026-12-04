@@ -109,7 +109,7 @@ impl Core {
                 Some((file, argv, cwd)) => (Some(file), argv, cwd),
                 // Finch: an agent that was running comes back with its latest session.
                 None => {
-                    let argv = crate::agent_resume::argv(t.foreground.as_ref(), &shell).unwrap_or_else(|| shell.clone());
+                    let argv = crate::agent_resume::argv(t, &shell).unwrap_or_else(|| shell.clone());
                     (None, argv, cwd)
                 }
             };

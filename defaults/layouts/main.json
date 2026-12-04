@@ -218,6 +218,16 @@
                       }
                     },
                     {
+                      "id": "permissions",
+                      "type": "block",
+                      "content": {
+                        "mod": "permissions",
+                        "props": {
+                          "role": "panel"
+                        }
+                      }
+                    },
+                    {
                       "id": "skillsgate",
                       "type": "block",
                       "content": {
@@ -297,6 +307,14 @@
       "id": "retry",
       "content": {
         "mod": "retry"
+      },
+      "edge": "bottom",
+      "align": "end"
+    },
+    {
+      "id": "permissions-watch",
+      "content": {
+        "mod": "permissions"
       },
       "edge": "bottom",
       "align": "end"

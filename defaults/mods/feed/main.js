@@ -12,7 +12,7 @@ import { closeOverlay, focused, gigacodeLogById, gigacodeLogOf, gigacodeSession,
 
 const PINS = "pins"; // localStorage: session id → pinned entry keys
 const CUT = 700; // characters shown before "Show all"
-const FILTERS = [["key", "Key"], ["mine", "Mine"], ["ai", "AI"], ["pinned", "★"]];
+const FILTERS = [["key", "Key"], ["mine", "Mine"], ["ai", "AI"], ["peers", "Between sessions"], ["pinned", "★"]];
 
 const isGigacode = (t) => {
   const keys = [t?.program?.key, t?.report?.app, t?.foreground?.name, ...(t?.foreground?.argv ?? []).map((a) => a.split("/").pop())];
@@ -103,13 +103,14 @@ export default class Feed extends View {
       if (e.short && !this.shortToo) return false;
       if (this.filter === "mine") return e.who === "user";
       if (this.filter === "ai") return e.who === "ai";
+      if (this.filter === "peers") return e.who === "peer" || e.who === "sent";
       return true;
     });
   }
 
   // The feed as text: what Copy all puts on the clipboard.
   asText(list) {
-    return list.map((e) => e.who === "mark" ? `— ${clock(e.at)} · ${e.text} —` : `[${clock(e.at)}] ${e.who === "user" ? "You" : "AI"}:\n${e.text}`).join("\n\n");
+    return list.map((e) => e.who === "mark" ? `— ${clock(e.at)} · ${e.text} —` : `[${clock(e.at)}] ${e.who === "user" ? "You" : e.who === "peer" ? `From ${e.peer}` : e.who === "sent" ? `To ${e.peer}` : "AI"}:\n${e.text}`).join("\n\n");
   }
 
   remind(e, cx) {
@@ -129,13 +130,17 @@ export default class Feed extends View {
         .child(div().flex_1().h(1).bg(t.border));
     }
     const mine = e.who === "user";
+    // Finch: messages between sessions (hc send), from another or sent to another.
+    const between = e.who === "peer" || e.who === "sent";
     const long = e.text.length > CUT;
     const full = this.open.has(keyOf(e)) || !long;
     const pin = this.pinned(e);
     const link = (id, label, act) => div().id(id).text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(act).child(label);
     return v_flex().id(`feed-${i}`).gap(4).px(10).py(8).rounded(7).border_1().border_color(pin ? t.accent : t.border).bg(t.background)
       .child(h_flex().gap(8).items_center()
-        .child(div().text_size(11.5).font_semibold().text_color(mine ? t.ansi4 : t.done).child(mine ? "You" : "AI"))
+        .child(div().text_size(11.5).font_semibold().text_color(mine ? t.ansi4 : between ? t.ansi5 : t.done)
+          .child(e.who === "peer" ? "From another session" : e.who === "sent" ? "Sent to another session" : mine ? "You" : "AI"))
+        .when(between, (el) => el.child(div().text_size(11.5).font_family("JetBrains Mono").text_color(t.ansi5).child(e.peer ?? "")))
         .child(div().text_size(11.5).text_color(t.dim).child(clock(e.at)))
         .when(e.short, (el) => el.child(div().text_size(11).text_color(t.dim).child("short")))
         .child(div().flex_1())

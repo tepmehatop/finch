@@ -109,6 +109,35 @@ pub fn is_steer(text: &str) -> bool {
     t.chars().count() < SHORT || STEER.contains(&t.as_str()) || t.chars().all(|c| c.is_ascii_digit())
 }
 
+/// A message another session sent (`<hc from="t3 autotests" reach="…">text</hc>`):
+/// who it is from and what it says.
+fn from_peer(text: &str) -> Option<(String, String)> {
+    let rest = text.trim().strip_prefix("<hc from=\"")?;
+    let (from, rest) = rest.split_once('"')?;
+    let body = rest.split_once('>')?.1;
+    let body = body.trim_end().strip_suffix("</hc>").unwrap_or(body);
+    Some((from.to_owned(), body.trim().to_owned()))
+}
+
+/// `hc send [flags] <to> "<text>"` in a shell command: the address and the text.
+fn sent_to(command: &str) -> Option<(String, String)> {
+    let rest = command.trim().strip_prefix("hc send ")?;
+    let mut words = rest.trim_start();
+    // Flags before the address (--wait, --if idle, --timeout 60, --force).
+    loop {
+        let Some(flag) = words.strip_prefix("--") else { break };
+        let (name, after) = flag.split_once(' ').unwrap_or((flag, ""));
+        words = after.trim_start();
+        if matches!(name, "if" | "timeout") {
+            words = words.split_once(' ').map(|(_, a)| a.trim_start()).unwrap_or("");
+        }
+    }
+    let (to, text) = words.split_once(' ')?;
+    let text = text.trim();
+    let text = text.strip_prefix('"').and_then(|t| t.strip_suffix('"')).or_else(|| text.strip_prefix('\'').and_then(|t| t.strip_suffix('\''))).unwrap_or(text);
+    Some((to.to_owned(), text.replace("\\\"", "\"")))
+}
+
 /// A folder's sessions, newest first: id, log, when last written, size, the
 /// first thing the person asked and the branch it started on. `limit` at most.
 pub fn sessions(folder: &str, limit: usize) -> Vec<Value> {
@@ -229,6 +258,9 @@ struct Entry {
     /// The person's steering ("да", "продолжай"): hidden unless asked for.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     short: bool,
+    /// Finch: the other session a message came from ("peer") or went to ("sent").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    peer: Option<String>,
 }
 
 #[derive(Clone, Default, serde::Serialize)]
@@ -271,8 +303,13 @@ impl LogRead {
                 }
                 // The person spoke: the AI's last words before it were that turn's answer.
                 self.entries.extend(self.pending.take());
+                // Another session wrote (hc send): `<hc from="t3 project" …>text</hc>`.
+                if let Some((from, body)) = from_peer(&text) {
+                    self.entries.push(Entry { who: "peer", at, text: body, short: false, peer: Some(from) });
+                    return;
+                }
                 let short = is_steer(&text) || text.starts_with('/');
-                self.entries.push(Entry { who: "user", at, text, short });
+                self.entries.push(Entry { who: "user", at, text, short, peer: None });
             }
             Some("assistant") => {
                 if let Some(u) = r.get("usageMetadata") {
@@ -288,16 +325,24 @@ impl LogRead {
                         self.context = n("promptTokenCount");
                     }
                 }
+                // This agent wrote to another session (a shell call of `hc send <to> …`).
+                for part in r.pointer("/message/parts").and_then(Value::as_array).into_iter().flatten() {
+                    let command = part.pointer("/functionCall/args/command").and_then(Value::as_str).unwrap_or_default();
+                    if let Some((to, body)) = sent_to(command) {
+                        self.entries.extend(self.pending.take());
+                        self.entries.push(Entry { who: "sent", at: at.clone(), text: body, short: false, peer: Some(to) });
+                    }
+                }
                 let (text, _) = text_of(r.get("message").unwrap_or(&Value::Null));
                 if !text.is_empty() {
-                    self.pending = Some(Entry { who: "ai", at, text, short: false });
+                    self.pending = Some(Entry { who: "ai", at, text, short: false, peer: None });
                 }
             }
             Some("system") => {
                 let sub = r.get("subtype").and_then(Value::as_str).unwrap_or_default();
                 if sub.contains("compress") {
                     self.entries.extend(self.pending.take());
-                    self.entries.push(Entry { who: "mark", at, text: "context compressed".into(), short: false });
+                    self.entries.push(Entry { who: "mark", at, text: "context compressed".into(), short: false, peer: None });
                 }
             }
             _ => {}
@@ -378,6 +423,17 @@ mod tests {
             ("user", "да", true),
             ("ai", "Готово.", false),
         ]);
+    }
+
+    #[test]
+    fn messages_between_sessions_show_with_who_wrote() {
+        let mut r = LogRead::default();
+        r.record(&rec("user", "t1", json!([{"text": "<hc from=\"t3 autotests\" reach=\"hc send t3 when done or stuck\">Падает экспорт в reporter.py:40</hc>"}])));
+        r.record(&json!({"type": "assistant", "timestamp": "t2", "message": {"parts": [{"functionCall": {"name": "run_shell_command",
+            "args": {"command": "hc send --wait t3 \"Исправил, проверь\""}}}]}}));
+        let feed = r.report(Path::new("/x/a.jsonl"))["feed"].clone();
+        assert_eq!((feed[0]["who"].as_str(), feed[0]["peer"].as_str(), feed[0]["text"].as_str()), (Some("peer"), Some("t3 autotests"), Some("Падает экспорт в reporter.py:40")));
+        assert_eq!((feed[1]["who"].as_str(), feed[1]["peer"].as_str(), feed[1]["text"].as_str()), (Some("sent"), Some("t3"), Some("Исправил, проверь")));
     }
 
     #[test]

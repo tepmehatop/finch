@@ -13,6 +13,7 @@ mod i18n;
 mod agent_setup;
 mod tail;
 mod gigacode;
+mod shots;
 mod keys;
 mod layout;
 mod layout_sync;

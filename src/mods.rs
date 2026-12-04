@@ -1231,6 +1231,27 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             let body = crate::feedback::draft(a.string(0)?, a.string(1)?, images, &feedback_from, &feedback_layout);
             Ok(to_host(&json!({ "body": body, "available": crate::feedback::available() })))
         })
+        // Finch: a screenshot for an agent, from the clipboard or a dropped file (src/shots.rs).
+        .function("keepScreenshot", |a| {
+            let folder = a.string(0)?.to_owned();
+            let file = a.get(1).and_then(|v| match v { HostValue::Str(s) if !s.is_empty() => Some(s.clone()), _ => None });
+            let result = match file {
+                Some(f) => crate::shots::keep_file(&folder, &f),
+                None => {
+                    let bytes = finch_shell::with_current_app(|cx| {
+                        cx.read_from_clipboard()?.entries().iter().find_map(|e| match e {
+                            gpui::ClipboardEntry::Image(i) => Some(i.bytes.clone()),
+                            _ => None,
+                        })
+                    }).flatten();
+                    match bytes {
+                        None => return Ok(HostValue::Null),
+                        Some(b) => crate::shots::keep(&folder, &b),
+                    }
+                }
+            };
+            Ok(to_host(&match result { Ok(v) => v, Err(e) => json!({ "error": e }) }))
+        })
         .function("feedbackPasteImage", move |_| {
             if !feedback_frame { return Err(HostError::new("feedback screenshots are frame-only")); }
             let bytes = finch_shell::with_current_app(|cx| {

@@ -1,0 +1,1 @@
+{ "place": "none", "overlay": { "width": 560, "height": 540 }, "palette": [ { "title": "Screenshot to agent", "command": "mod.open", "args": { "name": "shot" }, "words": "screenshot image picture paste скриншот снимок картинка" } ] }

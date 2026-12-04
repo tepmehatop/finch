@@ -6,13 +6,14 @@
 // Mods; GitHub and Issues don't exist in the closed edition.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, run, closeOverlay, layout, shared, finch } from "finch";
+import { theme, props, run, closeOverlay, layout, shared, finch, focused, openOverlay } from "finch";
 
 // [id, English label, icon]; the labels are translated by the locale file.
 export const MORE = [
   ["asks", "Questions", "frame/welcome/messages.svg"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg"],
   ["usage", "Tokens", "frame/palette/command.svg"],
+  ["permissions", "Permissions", "frame/welcome/layers.svg"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg"],
   ["mcp", "MCP", "frame/welcome/layers.svg"],
   ["jira", "Jira", "mods/workspace-chrome/branch.svg"],
@@ -54,6 +55,17 @@ export default class PanelsMenu extends View {
           run("layout.show", { id: "panel" });
         })
         .child(svg(icon).size(14).text_color(t.muted))
-        .child(div().flex_1().child(label))));
+        .child(div().flex_1().child(label))))
+      // Finch: actions, not panels: a screenshot for the focused agent (mods/shot).
+      .child(div().h(1).mx(4).my(4).flex_none().bg(t.border))
+      .child(h_flex().id("pm-shot").h(31).px(9).gap(10).rounded(7).items_center().cursor_pointer().text_color(t.foreground)
+        .hover((s) => s.bg(t.selected))
+        .on_click(() => {
+          close();
+          const f = focused();
+          openOverlay({ mod: "shot", kind: "dialog", width: 560, height: 540, props: { terminal: f?.agent ?? f?.terminal ?? null } });
+        })
+        .child(svg("mods/shot/camera.svg").size(14).text_color(t.muted))
+        .child(div().flex_1().child("Screenshot to agent")));
   }
 }

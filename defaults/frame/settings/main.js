@@ -30,14 +30,18 @@ const EXTRAS = [
   { id: "mcp", title: "MCP servers", about: "MCP servers set up once and written into each agent's config: GigaCode, Qwen Code, Claude Code, Codex.", on: true },
   { id: "jira", title: "Jira", about: "Issues from Jira Server, Data Center or Cloud by a JQL query; one goes to an agent on a new branch.", on: true },
   { id: "prompts", title: "Prompts", about: "Saved prompts to send to an agent or put in the chat, and instructions written into every agent's global instructions file.", on: true },
+  { id: "sessions-link", title: "Sessions talk to each other", about: "GigaCode knows the other sessions open in Finch: it finds a session (hc ls) and writes to it (hc send), and says so when the session is closed or not started. Below: only when asked, or on its own. Off: GigaCode is not told.", on: true },
+  { id: "permissions", title: "GigaCode permissions", about: "Finch answers GigaCode's \"may I run this?\" by your rules (allow or deny, a command pattern with *, one project or all), so \"always\" holds. Rules and recent questions in More.", on: true },
   { id: "usage", title: "Tokens", about: "Tokens of the focused GigaCode session by model, how long it ran, and the project's other sessions. In More.", on: true },
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
-  { id: "retry", title: "Auto-retry", about: "When an agent stops on a provider error, send it \"continue\" a minute later (up to 3 times); after a usage limit, at its reset time.", on: true },
+  { id: "retry", title: "Auto-retry", about: "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.", on: true },
   { id: "better-alerts", title: "System notifications", about: "A macOS or Linux notification when an agent needs you or finishes.", on: true },
   { id: "better-search", title: "Search everything", about: "One search for tabs, agents, spaces, files, commands and agent output.", on: true, open: "better-search", key: "⌥⌘P" },
   { id: "better-config", title: "Mod settings", about: "Every mod's own settings in one dialog.", on: true, open: "better-config", key: "⌥⌘," },
 ];
+// Finch: auto-retry's tries in a row (shared with mods/retry).
+const retries = () => Math.min(10, Math.max(1, Math.round(Number(shared("finch.retry.max") ?? 3)) || 3));
 const EXTRA_LAYOUTS = [
   { id: "PA-Advanced", title: "PA-Advanced", about: "Projects, worktrees and agent sessions in one tree; files with an editor and Markdown preview; search; Git." },
   { id: "PA-Light", title: "PA-Light", about: "The same, lighter: fewer panels." },
@@ -855,6 +859,15 @@ export default class Settings extends View {
 
   // Mods -----------------------------------------------------------------
 
+  // Finch: a small segmented choice: [[value, label], …].
+  choice(t, id, value, options, pick) {
+    return h_flex().flex_none().gap(2).p(2).rounded(7).border_1().border_color(t.border)
+      .children(options.map(([v, label]) =>
+        div().id(`${id}-${v}`).px(10).py(4).rounded(5).text_size(12.5).cursor_pointer()
+          .bg(value === v ? t.selected : t.background).text_color(value === v ? t.foreground : t.muted)
+          .on_click((_e, cx) => pick(v, cx)).child(label)));
+  }
+
   // Finch: how agents open (shared with the + menus of every layout).
   viewChoice(t) {
     const view = shared("finch.agentView") ?? (shared("finch.chatWithAgents") === false ? "terminal" : "both");
@@ -880,11 +893,22 @@ export default class Settings extends View {
     return v_flex()
       .w_full()
       .child(this.heading(t, "Shipped mods"))
-      .children(EXTRAS.map((x) =>
+      .children(EXTRAS.flatMap((x) => [
         this.row(t, x.title, x.key ? `${x.about} ${x.key}` : x.about,
           h_flex().gap(8).items_center().flex_none()
             .when(Boolean(x.open) && isOn(x), (el) => el.child(this.button(t, `st-open-${x.id}`, "Open", () => { closeOverlay(props()?.overlay); run("mod.open", { name: x.open }); })))
-            .child(this.toggle(t, `st-mod-${x.id}`, isOn(x), flip(x))))))
+            // Finch: how many tries in a row (mods/retry), 1 to 10.
+            .when(x.id === "retry" && isOn(x), (el) => el.child(this.stepper(t, "st-retry-max", String(retries()),
+              (_e, cx) => { setShared("finch.retry.max", Math.max(1, retries() - 1)); cx.notify(); },
+              (_e, cx) => { setShared("finch.retry.max", Math.min(10, retries() + 1)); cx.notify(); })))
+            .child(this.toggle(t, `st-mod-${x.id}`, isOn(x), flip(x)))),
+        // Finch: when GigaCode writes to other sessions: when asked, or on its own.
+        ...(x.id === "sessions-link" && isOn(x) ? [this.row(t, "When to write to other sessions", "When asked: only when you tell it to pass something on. On its own: it checks which projects are open nearby and, when the problem is in one of them (a broken reporter while writing tests), writes to that project's agent itself and tells you in one line. Messages between sessions show in each session's Feed.",
+          this.choice(t, "st-sessions-mode", shared("finch.sessions.mode") ?? "manual", [["manual", "When asked"], ["auto", "On its own"]], (v, cx) => { setShared("finch.sessions.mode", v); cx.notify(); }))] : []),
+        // Finch: the permission window alone; the rules keep answering without it.
+        ...(x.id === "permissions" && isOn(x) ? [this.row(t, "Permission window", "A window in the corner when GigaCode asks and no rule decides: once, always in this project, always everywhere, no. Off: answer in the terminal; the rules still work.",
+          this.toggle(t, "st-perm-card", shared("finch.permissions.card") !== false, (_e, cx) => { setShared("finch.permissions.card", shared("finch.permissions.card") === false); cx.notify(); }))] : []),
+      ]))
       .child(this.row(t, "Open agents as", "How a new agent opens: its terminal, its chat, or both side by side. Each agent's header switches it any time; the terminal keeps running behind the chat.",
         this.viewChoice(t)))
       .child(this.row(t, "Agents at once", "The most agents working at the same time; more started from the + menu wait in a queue. 0: no limit.",

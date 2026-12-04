@@ -178,8 +178,10 @@ impl Core {
     /// Keeps every live terminal's `foreground` current, with an event on each change.
     pub async fn watch_foreground(self: Arc<Self>) {
         let ms = std::env::var("HC_FOREGROUND_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
+        let mut tick: u64 = 0;
         loop {
             tokio::time::sleep(Duration::from_millis(ms)).await;
+            tick = tick.wrapping_add(1);
             let live: Vec<u32> = self.lock().reg.terminals.values().filter(|t| t.is_live()).map(|t| t.id()).collect();
             for id in live {
                 self.reconcile_resume(id);
@@ -218,6 +220,19 @@ impl Core {
                 // Finch: agents that show their state only on screen (GigaCode, Qwen
                 // Code without title glyphs) are read here, so a state that stays
                 // on screen after the output stops is seen too.
+                // Finch: the session a GigaCode / Qwen Code agent writes, noted for a reboot
+                // (agent_resume.rs): read when the program changes and every ~10 s (/clear).
+                if let Some(t) = st.reg.terminals.get_mut(&id)
+                    && let Some(fg) = t.foreground.as_ref()
+                    && (foreground_changed || tick % 20 == 0)
+                    && crate::title_status::app(t).is_some()
+                {
+                    let session = crate::agent_resume::session_of(fg.pid);
+                    if session.is_some() && session != t.agent_session {
+                        t.agent_session = session;
+                        self.save_soon();
+                    }
+                }
                 let report = st.reg.terminals.get(&id).filter(|t| crate::title_status::reads_screen(t)).and_then(|t| {
                     let rows = st.screens.get(&id)?.screen_rows();
                     crate::title_status::infer_screen(t, &rows)

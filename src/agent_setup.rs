@@ -43,8 +43,101 @@ fn turn_on(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Finch: what GigaCode is told about the other sessions in Finch (`hc ls`, `hc send`),
+/// kept in its global instructions between our own marks (the Prompts mod keeps its block
+/// apart, between `finch:instructions`). Settings › Mods › Sessions talk turns it off: the
+/// block is then taken out. Written at start and whenever that switch changes.
+const SESSIONS_GUIDE: &str = include_str!("../defaults/agents/gigacode-sessions.md");
+/// When to write: only when the person asks (`manual`), or on its own (`auto`).
+const SESSIONS_MANUAL: &str = include_str!("../defaults/agents/gigacode-sessions-manual.md");
+const SESSIONS_AUTO: &str = include_str!("../defaults/agents/gigacode-sessions-auto.md");
+const START: &str = "<!-- finch:sessions -->";
+const END: &str = "<!-- /finch:sessions -->";
+
+thread_local! {
+    /// What was last written: None (off), or the guide text.
+    static GUIDE: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The guide for a mode: "auto" (writes to other sessions on its own), else "manual".
+pub fn sessions_guide(mode: &str) -> String {
+    format!("{}\n\n{}", SESSIONS_GUIDE.trim_end(), if mode == "auto" { SESSIONS_AUTO } else { SESSIONS_MANUAL }.trim_end())
+}
+
+/// Puts the guide in (or takes it out of) every GigaCode's instructions file when the
+/// switch changed since the last call. Cheap when nothing changed: called often.
+pub fn sync_sessions_guide() {
+    let on = crate::mods::shared("finch.mods").and_then(|m| m.get("sessions-link").and_then(Value::as_bool)) != Some(false);
+    let mode = crate::mods::shared("finch.sessions.mode").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "manual".into());
+    let want = on.then(|| sessions_guide(&mode));
+    if GUIDE.with(|c| c.replace(Some(want.clone()))) == Some(want.clone()) {
+        return;
+    }
+    let home = crate::mods::home();
+    let Ok(dir) = std::fs::read_dir(&home) else { return };
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !(name == ".gigacode" || name.starts_with(".gigacode-")) || !e.path().is_dir() {
+            continue;
+        }
+        let path = e.path().join("GIGACODE.md");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let next = with_block(&text, want.as_deref().unwrap_or(""));
+        if next != text
+            && let Err(err) = crate::persist::write_atomic(&path, next)
+        {
+            tracing::warn!("{}: {err}", path.display());
+        }
+    }
+}
+
+/// `text` with our block replaced by `block` (added at the end, or removed when empty).
+fn with_block(text: &str, block: &str) -> String {
+    let body = if block.trim().is_empty() { String::new() } else { format!("{START}\n{}\n{END}", block.trim()) };
+    if let (Some(a), Some(b)) = (text.find(START), text.find(END))
+        && b > a
+    {
+        let out = format!("{}{}{}", &text[..a], body, &text[b + END.len()..]);
+        let mut out = out.replace("\n\n\n", "\n\n");
+        if body.is_empty() {
+            out = out.trim_end().to_owned();
+            if !out.is_empty() {
+                out.push('\n');
+            }
+        }
+        return out;
+    }
+    if body.is_empty() {
+        return text.to_owned();
+    }
+    if text.trim().is_empty() { format!("{body}\n") } else { format!("{}\n\n{body}\n", text.trim_end()) }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_guide_says_when_to_write_by_mode() {
+        let auto = super::sessions_guide("auto");
+        let manual = super::sessions_guide("manual");
+        assert!(auto.contains("без просьбы пользователя") && !auto.contains("Без такой просьбы"));
+        assert!(manual.contains("Без такой просьбы") && !manual.contains("без просьбы пользователя"));
+        assert!(auto.contains("hc ls --table") && manual.contains("не найдена"));
+    }
+
+    #[test]
+    fn the_sessions_guide_goes_in_and_out_without_touching_the_rest() {
+        let mine = "# Мои правила\n\nПиши тесты.\n";
+        let with = super::with_block(mine, "hc ls");
+        assert!(with.starts_with(mine.trim_end()) && with.contains("<!-- finch:sessions -->\nhc ls\n<!-- /finch:sessions -->"));
+        // Again: replaced, not added twice.
+        let again = super::with_block(&with, "hc ls --table");
+        assert_eq!(again.matches("finch:sessions -->").count(), 2);
+        assert!(again.contains("hc ls --table"));
+        // Off: only ours goes.
+        assert_eq!(super::with_block(&again, ""), mine);
+        assert_eq!(super::with_block("", "x"), "<!-- finch:sessions -->\nx\n<!-- /finch:sessions -->\n");
+    }
+
     #[test]
     fn turns_it_on_and_keeps_the_rest() {
         let dir = std::env::temp_dir().join(format!("finch-agent-setup-{}", std::process::id()));

@@ -586,6 +586,10 @@ export function gigacodeLogOf(pid: number): string | null;
 /** Finch: copies session `id` into `folder`'s GigaCode sessions (a new worktree), so
  * `gigacode --resume <id>` started there continues it. Resolves with the copy's path. */
 export function gigacodeCarry(id: string, folder: string): Promise<string>;
+/** Finch: keeps a screenshot for an agent in `folder`/.finch/shots (git-ignored): the clipboard's
+ *  image, or `file` (a dropped image). null when the clipboard holds no image. `path` is the
+ *  project file to give the agent, `preview` an app-relative copy for `image()`. */
+export function keepScreenshot(folder: string, file?: string): { path: string; preview: string } | { error: string } | null;
 /** Finch: a GigaCode session's log by its id, or null. */
 export function gigacodeLogById(id: string): string | null;
 /** Finch: files under `dir` (up to `depth` folders deep, default 2) whose name

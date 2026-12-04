@@ -208,6 +208,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.function("gigacodeLogOf", |_| Ok(HostValue::Null));
     module = module.function("gigacodeLogById", |_| Ok(HostValue::Null));
     module = module.function("gigacodeCarry", |_| Ok(HostValue::Null));
+    module = module.function("keepScreenshot", |_| Ok(HostValue::Null));
     module = module.function("feedbackPreview", |a| {
         Ok(to_host(
             &json!({"available":true,"body":{"message":a.string(0)?,"email":a.string(1)?}}),

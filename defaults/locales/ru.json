@@ -628,7 +628,85 @@
     "Sent tokens add every request's full prompt, as the model is billed. From GigaCode's session log on this computer.": "«Отправлено» складывает полный запрос каждого обращения, как его считает модель. Данные — из журнала сессии GigaCode на этом компьютере.",
     "Start with": "С чего начать",
     "GigaCode: new session": "GigaCode: новая сессия",
-    "Continue a GigaCode session here": "Продолжить сессию GigaCode здесь"
+    "Continue a GigaCode session here": "Продолжить сессию GigaCode здесь",
+    "GigaCode permissions": "Разрешения GigaCode",
+    "Finch answers GigaCode's \"may I run this?\" by your rules (allow or deny, a command pattern with *, one project or all), so \"always\" holds. Rules and recent questions in More.": "Finch отвечает на вопросы GigaCode «можно выполнить?» по вашим правилам (разрешить или запретить, шаблон команды со *, один проект или все), поэтому «всегда» действительно работает. Правила и последние вопросы — в «Ещё».",
+    "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.": "Когда GigaCode останавливается на ошибке провайдера, через минуту отправлять «продолжай»; после лимита — когда он сбросится. Число — сколько повторов подряд. Перед повтором и после него показывается красная кнопка «Остановить».",
+    "Select all": "Выделить всё",
+    "Clear selection": "Снять выделение",
+    "Once": "Один раз",
+    "Always in this project": "Всегда в этом проекте",
+    "Always everywhere": "Всегда везде",
+    "No": "Нет",
+    "No rules yet. Answer a question with \"Always…\" or add one above.": "Правил пока нет. Ответьте на вопрос «Всегда…» или добавьте правило выше.",
+    "Allow": "Разрешить",
+    "Deny": "Запретить",
+    "file edits": "правки файлов",
+    "everything": "всё",
+    "all projects": "все проекты",
+    "Focus an agent of the project first": "Сначала выберите агента этого проекта",
+    "This project": "Этот проект",
+    "All projects": "Все проекты",
+    "Commands": "Команды",
+    "File edits": "Правки файлов",
+    "Everything": "Всё",
+    "* stands for anything: \"python3 *\" is every python3 command, \"*\" is all of them. Empty means *.": "* — что угодно: «python3 *» — любая команда python3, «*» — все команды. Пустое поле — это *.",
+    "asked": "спросил",
+    "allowed once": "разрешено один раз",
+    "allowed in project": "разрешено в проекте",
+    "allowed everywhere": "разрешено везде",
+    "denied": "отклонено",
+    "allowed by a rule": "разрешено правилом",
+    "denied by a rule": "отклонено правилом",
+    "No questions yet.": "Вопросов пока не было.",
+    "Allow in project": "Разрешить в проекте",
+    "Allow everywhere": "Разрешить везде",
+    "Permissions": "Разрешения",
+    "Finch answers GigaCode's \"may I run this?\" by these rules, so an answer given once holds.": "Finch отвечает на вопросы GigaCode «можно выполнить?» по этим правилам, поэтому однажды данный ответ действует и дальше.",
+    "Answer by the rules": "Отвечать по правилам",
+    "Ask in the corner when no rule decides": "Спрашивать в углу окна, если правила нет",
+    "Add a rule": "Добавить правило",
+    "Rules": "Правила",
+    "Recent questions": "Последние вопросы",
+    "Auto-retry stopped": "Автоповтор остановлен",
+    "The retry was interrupted.": "Повтор прерван.",
+    "Nothing will be sent.": "Ничего не будет отправлено.",
+    "Auto-retry sent": "Автоповтор отправлен",
+    "Permission window": "Окно с вопросом",
+    "A window in the corner when GigaCode asks and no rule decides: once, always in this project, always everywhere, no. Off: answer in the terminal; the rules still work.": "Окно в углу, когда GigaCode спрашивает, а правила нет: один раз, всегда в этом проекте, всегда везде, нет. Если выключить — отвечайте в терминале; правила продолжают работать.",
+    "Don't show these windows": "Не показывать такие окна",
+    "These windows won't show": "Такие окна больше не появятся",
+    "Rules still answer. Turn them back on in Settings › Mods.": "Правила продолжают отвечать. Включить снова — «Настройки › Моды».",
+    "Sessions talk to each other": "Связь между сессиями",
+    "GigaCode knows the other sessions open in Finch: asked to pass something to another project, it finds that session (hc ls) and writes to it (hc send) by itself, and says so when the session is closed or not started. Off: GigaCode is not told.": "GigaCode знает о других сессиях, открытых в Finch: если попросить передать что-то в другой проект, он сам найдёт эту сессию (hc ls) и напишет ей (hc send), а если сессия закрыта или не запущена — скажет об этом. Выключено — GigaCode об этом не сообщается.",
+    "Between sessions": "Между сессиями",
+    "From another session": "От другой сессии",
+    "Sent to another session": "Отправлено другой сессии",
+    "When to write to other sessions": "Когда писать другим сессиям",
+    "When asked": "По просьбе",
+    "On its own": "Сам",
+    "When asked: only when you tell it to pass something on. On its own: it checks which projects are open nearby and, when the problem is in one of them (a broken reporter while writing tests), writes to that project's agent itself and tells you in one line. Messages between sessions show in each session's Feed.": "«По просьбе» — только когда вы скажете передать. «Сам» — агент смотрит, какие проекты открыты рядом, и если проблема в одном из них (например, сломан репортер, пока пишутся тесты), сам пишет агенту того проекта и одной строкой сообщает вам. Сообщения между сессиями видны в «Ленте» каждой сессии.",
+    "GigaCode knows the other sessions open in Finch: it finds a session (hc ls) and writes to it (hc send), and says so when the session is closed or not started. Below: only when asked, or on its own. Off: GigaCode is not told.": "GigaCode знает о других сессиях в Finch: находит нужную (hc ls) и пишет ей (hc send), а если сессия закрыта или не запущена — говорит об этом. Ниже — писать только по просьбе или самому. Выключено — GigaCode об этом не сообщается.",
+    "Screenshot to agent": "Скриншот агенту",
+    "What to look at (optional)": "На что посмотреть (необязательно)",
+    "Choose a session first.": "Сначала выберите сессию.",
+    "The clipboard has no image. Take a screenshot to the clipboard (⌘⇧⌃4 on macOS, Print Screen or your screenshot tool on Linux) and paste again.": "В буфере обмена нет картинки. Сделайте снимок в буфер (⌘⇧⌃4 на macOS, Print Screen или ваша программа снимков на Linux) и вставьте снова.",
+    "Screenshot sent to the agent": "Скриншот отправлен агенту",
+    "The agent is waiting for an answer to its own question. Answer it, then send again.": "Агент ждёт ответа на свой вопрос. Ответьте ему и отправьте снова.",
+    "Session": "Сессия",
+    "No agent sessions open.": "Нет открытых сессий агентов.",
+    "Paste a screenshot here: ⌘V / Ctrl+V": "Вставьте скриншот сюда: ⌘V / Ctrl+V",
+    "or drop an image file": "или перетащите файл картинки",
+    "Paste from clipboard": "Вставить из буфера",
+    "Kept in the project's .finch/shots/, out of git": "Сохраняется в .finch/shots/ проекта, вне git",
+    "Send as": "Как передать",
+    "Path to the file": "Путь к файлу",
+    "Attachment (@)": "Вложением (@)",
+    "For models that see images": "Для моделей, которые видят изображения",
+    "Any model: the agent opens the file itself": "Любая модель: агент сам откроет файл",
+    "Screenshot (@)": "Скриншотом (@)",
+    "The model sees the picture (if it can see images)": "Модель видит картинку (если умеет работать с изображениями)",
+    "For models without images: the agent opens the file itself": "Для моделей без картинок: агент сам откроет файл"
   },
   "patterns": [
     [
@@ -982,6 +1060,30 @@
     [
       "(\\d+) min ago",
       "$1 мин назад"
+    ],
+    [
+      "GigaCode asks · (.+)",
+      "GigaCode спрашивает · $1"
+    ],
+    [
+      " · used (\\d+)",
+      " · сработало $1"
+    ],
+    [
+      "Auto-retry stopped after (\\d+) tries\\. Check the agent\\.",
+      "Автоповтор остановлен после $1 попыток. Проверьте агента."
+    ],
+    [
+      "Auto-retry at (.+)",
+      "Автоповтор в $1"
+    ],
+    [
+      "Auto-retry in (\\d+) s",
+      "Автоповтор через $1 с"
+    ],
+    [
+      "Couldn't send: (.+)",
+      "Не удалось отправить: $1"
     ]
   ]
 }

@@ -2006,6 +2006,8 @@ impl AppWindow {
                 }
             }
         }
+        // Finch: GigaCode's guide to the other sessions follows its switch (agent_setup.rs).
+        crate::agent_setup::sync_sessions_guide();
         // Finch: the app icon's number: agents that need you or finished unseen, as the
         // alert settings count them (the Dock on macOS; nothing on other systems).
         let waiting = agents.iter().filter(|a| alerts.kind(a["status"].as_str()).is_some()).count();

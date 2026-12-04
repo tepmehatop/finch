@@ -16,7 +16,7 @@ const APPS: &[(&str, &str)] = &[("gigacode-qa", "gigacode-qa"), ("gigacode", "gi
 /// Which title-reporting app runs in `t` now, if any: by the program's name,
 /// or, for a script runtime (node, bun), by any folder or file in the script's
 /// path (`~/.gigacode/bin/cli.js`, `node_modules/@x/gigacode-cli/dist/index.js`).
-fn app(t: &Terminal) -> Option<&'static str> {
+pub(crate) fn app(t: &Terminal) -> Option<&'static str> {
     let fg = t.foreground.as_ref()?;
     let base = |w: &str| w.rsplit(['/', '\\']).next().unwrap_or(w).trim_start_matches('.').to_ascii_lowercase();
     let named = |w: &str| APPS.iter().find(|(needle, _)| w.starts_with(needle)).map(|(_, app)| *app);

@@ -35,7 +35,18 @@ function items(p, git) {
       // A terminal shown outside a tab (a layout terminal block, a window) has
       // no pane to split, zoom or close: its pane is the block's id.
       const inTab = panes().some((pane) => pane.pane === tg.pane);
+      // Finch: text first: copy the selection, paste (into an agent too), select or clear.
+      // Copy and paste act on the focused terminal, so the clicked one is focused first.
+      const text = term
+        ? [
+            ...(term.selection ? [["Copy", "terminal.copy", {}, { focus: term.address }]] : []),
+            ["Paste", "terminal.paste", {}, { focus: term.address }],
+            ["Select all", "terminal.select_all", { terminal: term.address }],
+            ...(term.selection ? [["Clear selection", "terminal.clear_selection", { terminal: term.address }]] : []),
+          ]
+        : [];
       return [
+        ...text,
         ...(inTab
           ? [
               ["Rename", "pane.rename", { pane: tg.pane }],
@@ -81,6 +92,8 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
+  const own = { "terminal.copy": "copy", "terminal.paste": "paste", "terminal.select_all": "select", "terminal.clear_selection": "select" }[command];
+  if (own) return `mods/menu/${own}.svg`;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
@@ -113,6 +126,7 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
+    if (it[3]?.focus) run("pane.focus", { terminal: it[3].focus });
     if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 460, height: 480 }), props: it[2] });
     else run(it[1], it[2]);
   }
