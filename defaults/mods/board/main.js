@@ -43,7 +43,9 @@ export default class Board extends View {
     this.adding = false;
     this.title = InputState.new({ value: "", placeholder: "Task title (T20: autotest for SMS login)" });
     this.body = TextareaState.new({ placeholder: "What to do, links, acceptance: it is the agent's first message", rows: 5 });
-    this.remark = {}; // card id → InputState for "send back"
+    // One remark field, made here (never in render), shown on the card being sent back.
+    this.remark = InputState.new({ value: "", placeholder: "What to fix" });
+    this.backing = null; // card id whose "Send back" is open
     this.runner = props()?.role === "runner";
     if (checking()) return;
     if (this.runner) { cx.timer.every(2000, () => this.watch()); return; }
@@ -143,12 +145,13 @@ export default class Board extends View {
   }
 
   async sendBack(c, cx) {
-    const text = this.remark[c.id]?.value().trim();
+    const text = this.remark.value().trim();
     if (!text || !c.terminal) return;
     await hc(["label", c.terminal, "finch.task.state=", "finch.task.evidence=", "finch.task.note="]).catch(() => null);
     const r = await hc(["send", c.terminal, `Доска Finch: задача #${c.n} возвращена с замечанием:\n${text}\nИсправь и снова сообщи доске (finch.task.state=done).`]).catch(() => null);
     if (r?.code !== 0) return notify({ title: "Couldn't send: the session is closed or waits for an answer", level: "error" });
-    this.remark[c.id].set_value("");
+    this.remark.set_value("");
+    this.backing = null;
     this.patch(c.id, { status: "work", evidence: "", returned: (c.returned ?? 0) + 1 });
     cx.notify();
   }
@@ -166,7 +169,6 @@ export default class Board extends View {
       .when(strong, (el) => el.bg(t.solid).text_color(t.solid_foreground).font_semibold())
       .when(!strong, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click(act).child(label);
-    if (col === "review" && !this.remark[c.id]) this.remark[c.id] = InputState.new({ value: "", placeholder: "What to fix" });
     return v_flex().id(`card-${c.id}`).gap(5).p(9).rounded(7).border_1().bg(t.background)
       .border_color(col === "needs" ? t.blocked : t.border)
       .child(h_flex().gap(6).items_center()
@@ -181,10 +183,12 @@ export default class Board extends View {
       .when(col === "needs", (el) => el.child(div().text_size(11.5).text_color(t.blocked).child(c.note || "The agent asks you something")))
       .when(col === "review", (el) => el
         .child(div().text_size(11.5).text_color(t.done).child(c.evidence ? `Evidence: ${c.evidence}` : "Marked done (no evidence given)"))
-        .child(div().h(26).px(7).flex().items_center().rounded(5).border_1().border_color(t.input).child(Input.new(this.remark[c.id]).flex_1().text_size(11.5))))
+        .when(this.backing === c.id, (el) => el.child(div().h(26).px(7).flex().items_center().rounded(5).border_1().border_color(t.input).child(Input.new(this.remark).flex_1().text_size(11.5)))))
       .child(h_flex().gap(6).flex_wrap().items_center()
         .when(col === "queue", (el) => el.child(button("card-start", "Start ▸", (_e, cx) => this.start(c, cx), true)))
-        .when(col === "review", (el) => el.child(button("card-ok", "Accept", (_e, cx) => this.set(c, "done", cx), true)).child(button("card-back", "Send back", (_e, cx) => this.sendBack(c, cx))))
+        .when(col === "review", (el) => el.child(button("card-ok", "Accept", (_e, cx) => this.set(c, "done", cx), true)).child(this.backing === c.id
+          ? button("card-back", "Send to the agent", (_e, cx) => this.sendBack(c, cx))
+          : button("card-back", "Send back", (_e, cx) => { this.backing = c.id; this.remark.set_value(""); cx.notify(); })))
         .when(Boolean(live), (el) => el.child(link("card-open", "Open session", () => run("agent.focus", { terminal: c.terminal }))))
         .when(col === "done" || (col === "work" && !live), (el) => el.child(link("card-requeue", "Back to queue", (_e, cx) => this.set(c, "queue", cx)))));
   }

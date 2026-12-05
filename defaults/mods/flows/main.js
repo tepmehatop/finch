@@ -22,12 +22,15 @@ const RUNS = "flows.runs";
 const allRuns = () => (shared(RUNS) && typeof shared(RUNS) === "object" ? shared(RUNS) : {});
 const STEP_DONE = (id) => `Когда шаг готов, сообщи одной командой: hc label $HC_TERMINAL_ID finch.step=${id}`;
 
+const MAX_FLOWS = 24;
+
 export default class Flows extends View {
   init(_props, cx) {
     this.folder = null;
     this.flows = [];
     this.chosen = null; // run id shown
-    this.inputs = {}; // flow file → InputState
+    // Input fields, made here (never in render): one per listed workflow, in list order.
+    this.inputs = Array.from({ length: MAX_FLOWS }, () => InputState.new({ value: "", placeholder: "Input" }));
     this.remark = InputState.new({ value: "", placeholder: "What to change (for Send back)" });
     this.runner = props()?.role === "runner";
     if (checking()) return;
@@ -74,7 +77,7 @@ export default class Flows extends View {
   }
 
   async start(flow, cx) {
-    const input = this.inputs[flow.file]?.value().trim() ?? "";
+    const input = this.inputs[this.flows.indexOf(flow)]?.value().trim() ?? "";
     const id = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}-${Math.random().toString(36).slice(2, 5)}`;
     const dir = `${this.folder}/.finch/runs/${id}`;
     await exec("mkdir", ["-p", dir]).catch(() => null);
@@ -275,16 +278,16 @@ export default class Flows extends View {
       .child(v_flex().id("flows-list").w(330).flex_none().h_full().border_r(1).border_color(t.border).p(12).gap(10).overflow_y_scrollbar()
         .child(div().font_semibold().child("Workflows"))
         .child(div().text_size(11.5).text_color(t.dim).child("Project files in .finch/workflows/*.yaml, then Finch's templates. Copy a template into the project to change it."))
-        .children(this.flows.map((f, i) => {
-          this.inputs[f.file] ??= InputState.new({ value: "", placeholder: f.input || "Input" });
+        .children(this.flows.slice(0, MAX_FLOWS).map((f, i) => {
           return v_flex().id(`flow-${i}`).gap(6).p(9).rounded(7).border_1().border_color(t.border).bg(t.background)
             .child(h_flex().gap(6).items_center().child(div().flex_1().min_w(0).truncate().font_semibold().child(f.name))
               .child(div().text_size(10.5).text_color(t.dim).child(f.source === "project" ? "project" : "template")))
             .when(Boolean(f.error), (el) => el.child(div().text_size(11.5).text_color(t.blocked).child(f.error)))
             .when(!f.error, (el) => el
               .child(div().text_size(11.5).text_color(t.dim).child(f.steps.map((s) => kindOf(s) === "prompt" ? "agent" : kindOf(s) === "until" ? "until green" : kindOf(s)).join(" → ")))
+              .when(Boolean(f.input), (el) => el.child(div().text_size(11).text_color(t.muted).child(String(f.input))))
               .child(h_flex().gap(6).items_center()
-                .child(div().flex_1().min_w(0).h(28).px(7).flex().items_center().rounded(5).border_1().border_color(t.input).child(Input.new(this.inputs[f.file]).flex_1().text_size(12)))
+                .child(div().flex_1().min_w(0).h(28).px(7).flex().items_center().rounded(5).border_1().border_color(t.input).child(Input.new(this.inputs[i]).flex_1().text_size(12)))
                 .child(div().id(`flow-run-${i}`).flex_none().px(10).py(4).rounded(5).bg(t.solid).text_color(t.solid_foreground).text_size(12).font_semibold().cursor_pointer().on_click((_e, cx) => this.start(f, cx)).child("Run ▸")))
               .when(f.source === "template", (el) => el.child(div().id(`flow-copy-${i}`).text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
                 .on_click((_e, cx) => cx.spawn(async (cx) => {

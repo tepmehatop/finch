@@ -788,7 +788,8 @@
     "guarding · new version": "включена · новая версия",
     "turned off": "выключена",
     "turned off (the project requires it)": "выключена (проект требует охрану)",
-    "Later": "Позже"
+    "Later": "Позже",
+    "Send to the agent": "Отправить агенту"
   },
   "patterns": [
     [

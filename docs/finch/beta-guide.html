@@ -1,0 +1,386 @@
+<title>Finch Beta: инструкция</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a how-to for a QA team in a closed network
+   IDEA the guide is drawn the way Finch itself looks: dark app panes as the pictures
+   PICTURE schematic Finch screens (tab bar with BETA switch, board, workflows, guard card and panel)
+   COLOUR white ground, ink #101418, one warm yellow slab for "do this", Finch's own green/red/amber for states
+   TYPE Manrope 700/800 + Manrope, JetBrains Mono for commands
+   LAYOUT title + contents across the top, then numbered parts; each step beside its screen, stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8eaed);--mut:light-dark(#4b5563,#a3aab5);--line:light-dark(#e3e6ea,#2a2f37);--soft:light-dark(#f5f6f8,#171b21);--hi:light-dark(#ffd84a,#6b5a12);--code:light-dark(#0f172a,#0b0e12);--win:#1c1f25;--win2:#23272e;--wl:#343a44;--wt:#e6e8eb;--wd:#8b919b;--ok:#3fb950;--bad:#f0524c;--warn:#d4a72c;--work:#5b9dff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;font-weight:800}
+h2{font-size:clamp(26px,3.4vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px;font-weight:800}
+h3{font-size:19px;margin:26px 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:18px;color:var(--mut);max-width:62ch}
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:22px}
+.toc a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700}
+.toc a span{display:block;font-weight:400;color:var(--mut);font-size:14px}
+.toc a:hover{background:var(--soft)}
+.part{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,3vw,44px);align-items:start;margin-top:18px}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 16px 44px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;display:grid;place-items:center;font-size:15px}
+pre{background:var(--code);color:#e6edf3;font:13.5px/1.55 "JetBrains Mono",ui-monospace,monospace;padding:14px 16px;border-radius:10px;overflow-x:auto;margin:8px 0 12px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace;background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+pre code{background:none;padding:0;font-size:inherit}
+.do{background:var(--hi);color:var(--ink);padding:12px 16px;border-radius:10px;margin:10px 0 14px;font-weight:600}
+.note{border-left:3px solid var(--line);padding:2px 0 2px 14px;color:var(--mut);margin:10px 0}
+.cap{font-size:13px;color:var(--mut);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700}
+.scroll{overflow-x:auto}
+/* schematic Finch window */
+.win{background:var(--win);color:var(--wt);border-radius:12px;border:1px solid #0006;box-shadow:0 1px 0 #ffffff10 inset;font:13px/1.4 Manrope,system-ui,sans-serif;overflow:hidden}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#17191e;border-bottom:1px solid var(--wl);flex-wrap:wrap}
+.dots{display:flex;gap:6px;margin-right:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#4a4f58;display:block}
+.tab{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:7px;border:1px solid transparent;color:var(--wd);white-space:nowrap}
+.tab.on{background:var(--win2);border-color:var(--wl);color:var(--wt)}
+.seg{display:flex;align-items:center;gap:2px;padding:6px 10px;border-bottom:1px solid var(--wl);background:#1f2228;flex-wrap:wrap}
+.seg b{font-weight:600;padding:4px 10px;border-radius:6px;color:var(--wd)}.seg b.on{background:var(--win2);color:var(--wt);outline:1px solid var(--wl)}
+.badge{margin-left:8px;border:1px solid var(--wl);border-radius:4px;padding:0 5px;font-size:10.5px;color:var(--wd)}
+.body{padding:12px}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.col h4{margin:0 0 6px;font-size:11.5px;color:var(--wd);font-weight:600;display:flex;gap:6px;align-items:center}
+.card{background:#16181d;border:1px solid var(--wl);border-radius:7px;padding:7px;margin-bottom:6px;font-size:11.5px}
+.card .n{color:var(--wd);font-size:10.5px}.card .t{color:var(--wt);margin:2px 0 4px}
+.card.need{border-color:var(--bad)}
+.btn{display:inline-block;padding:3px 8px;border-radius:5px;border:1px solid var(--wl);font-size:11px;color:var(--wt);margin:2px 4px 0 0;white-space:nowrap}
+.btn.s{background:#e6e8eb;color:#111;border-color:#e6e8eb;font-weight:700}
+.dim{color:var(--wd)}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.fl{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);min-height:300px}
+.fl>div{padding:12px}.fl>div+div{border-left:1px solid var(--wl)}
+.box{border:1px solid var(--wl);border-radius:7px;padding:8px;margin-bottom:8px;background:#16181d}
+.field{border:1px solid var(--wl);border-radius:5px;padding:4px 7px;color:var(--wd);font-size:11.5px;flex:1}
+.step{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid #ffffff0d;font-size:12px}
+.step .k{width:16px;text-align:center;flex:none}
+.term{font:12px/1.5 "JetBrains Mono",monospace;color:#c9d1d9;padding:12px;min-height:110px}
+.toast{position:relative;margin:10px;background:#262a31;border:1px solid var(--wl);border-radius:10px;padding:10px 12px;max-width:420px}
+.shield{width:14px;height:14px;flex:none;vertical-align:-2px}
+.pane{display:grid;gap:8px}
+.prow{border-bottom:1px solid var(--wl);padding:8px 0}
+.sw{display:inline-block;width:28px;height:15px;border-radius:8px;background:var(--work);position:relative;vertical-align:-3px;margin-right:6px}.sw::after{content:"";position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff}
+@media(max-width:860px){.row{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:repeat(2,minmax(0,1fr))}.fl{grid-template-columns:minmax(0,1fr)}.fl>div+div{border-left:0;border-top:1px solid var(--wl)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="sh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/></symbol></defs></svg>
+
+<header class="band">
+ <div class="wrap">
+  <h1>Finch Beta: установка, задачи, сценарии и охрана проекта</h1>
+  <p class="lead">Бета 0.9.0-beta.2 для закрытого контура, macOS Intel. Это обычный Finch плюс три вещи: охрана проекта (хуки GigaCode только для сессий одного проекта), доска задач и сценарии. Ставится поверх обычной версии и снимается обратно так же.</p>
+  <p class="cap">Картинки здесь — схемы экранов Finch, нарисованные по интерфейсу, а не снимки экрана: цвета и отступы могут немного отличаться.</p>
+  <nav class="toc">
+   <a href="#install">1. Установка<span>поверх обычного Finch и обратно</span></a>
+   <a href="#guard">2. Охрана проекта<span>настроить, включить, проверить</span></a>
+   <a href="#board">3. Задачи (канбан)<span>от «Начать» до «Принять»</span></a>
+   <a href="#flows">4. Сценарии<span>шаблоны и свой YAML</span></a>
+   <a href="#trouble">5. Если что-то не так<span>частые случаи</span></a>
+  </nav>
+ </div>
+</header>
+
+<section class="band part" id="install">
+ <div class="wrap">
+  <h2>1. Установка беты</h2>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li><b>Возьмите архив</b> <code>finch-closed-beta-macos-x86_64.tar.gz</code> со страницы релиза <code>v0.9.0-beta.2</code> (или у того, кто приносит сборки в контур) и положите в «Загрузки».</li>
+     <li><b>Закройте Finch</b> (⌘Q). Сессии GigaCode не пропадут: их держит ядро Finch, после запуска они на месте.</li>
+     <li><b>Распакуйте поверх и снимите карантин</b> — вставьте в Терминал целиком:
+<pre><code>cd ~/Downloads
+tar -xzf finch-closed-beta-macos-x86_64.tar.gz -C ~/Applications
+xattr -dr com.apple.quarantine ~/Applications/"Finch Closed.app"
+open ~/Applications/"Finch Closed.app"</code></pre>
+      Сборка без подписи Apple, поэтому без <code>xattr</code> macOS не даст её открыть.</li>
+     <li><b>Проверьте версию</b> в Терминале:
+<pre><code>~/Applications/"Finch Closed.app"/Contents/MacOS/Finch --version</code></pre>
+      должно быть <code>finch 0.9.0-beta.2</code>.</li>
+    </ol>
+    <div class="note">Охрана проекта работает во всех раскладках. Задачи и сценарии — только в раскладке «PA-Advanced Beta» (часть 3).</div>
+    <h3>Вернуться на обычную версию</h3>
+    <p>Распакуйте обычный архив <code>finch-closed-macos-x86_64.tar.gz</code> теми же командами. Бета-раскладка уйдёт, остальное останется. Охрана перестанет подкладываться в <em>новые</em> сессии, потому что её нет в обычной версии.</p>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: окно Finch после установки беты">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">qa-sdd · 1</span><span class="tab">autotests · 1</span></div>
+     <div class="term"><span class="dim">~ %</span> ~/Applications/"Finch Closed.app"/Contents/MacOS/Finch --version<br>finch 0.9.0-beta.2<br><span class="dim">~ %</span> hc guard ls<br><span class="dim">no project here asks for a guard (.finch/guard.json)</span></div>
+    </div>
+    <p class="cap">Обе команды только смотрят: <code>--version</code> печатает версию, <code>hc guard ls</code> — проекты, которые просят охрану.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band part" id="guard">
+ <div class="wrap">
+  <h2>2. Охрана проекта (guard)</h2>
+  <p class="lead">Проект просит, человек включает. Проект кладёт в корень файл <code>.finch/guard.json</code>: какие хуки GigaCode нужны, какие переменные, чем проверить. Finch показывает карточку, вы нажимаете «Включить», и каждая новая сессия GigaCode в этой папке стартует со своими хуками. Другие проекты не затронуты, ничего не ставится с правами администратора, общий settings GigaCode на машине не меняется.</p>
+
+  <h3>2.1. Подготовить проект (один раз, делает владелец проекта)</h3>
+  <div class="row">
+   <div>
+    <p>Для <b>qa-sdd</b> оба файла уже есть в шаблоне <code>qa-sdd-guard/project-template/</code>: скопируйте его <code>.finch/</code> и <code>.qa-sdd/guard/</code> в корень проекта и закоммитьте. Имена переменных GigaCode в контуре сверяет <code>qa-sdd-guard/scripts/discover-gigacode.mjs</code>.</p>
+    <p>Чтобы <b>попробовать на чём угодно</b>, сделайте проект-пример с хуком-«свидетелем»: он только пишет строку в лог при каждом вызове инструмента. Вставьте в Терминал:</p>
+<pre><code>mkdir -p ~/guard-try/.finch ~/guard-try/.qa-sdd/guard
+cat &gt; ~/guard-try/.qa-sdd/guard/gigacode-settings.json &lt;&lt;'EOF'
+{ "disableAllHooks": false,
+  "hooks": { "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command",
+    "command": "sh -c 'echo \"$(date +%T) $PWD\" &gt;&gt; ~/guard-try/witness.log'",
+    "timeout": 5000 }] }] } }
+EOF
+cat &gt; ~/guard-try/.finch/guard.json &lt;&lt;'EOF'
+{ "version": 1, "id": "guard-try", "title": "Проба охраны",
+  "settings": ".qa-sdd/guard/gigacode-settings.json",
+  "settings_env": ["GIGACODE_SYSTEM_SETTINGS_PATH", "QWEN_CODE_SYSTEM_SETTINGS_PATH"],
+  "pin": [".finch/guard.json", ".qa-sdd/guard/**"],
+  "env": { "GIGACODE_SAFE_MODE": "0", "QWEN_CODE_SAFE_MODE": "0" },
+  "check": ["sh", "-c", "ls ${SNAPSHOT}/.qa-sdd/guard"],
+  "required": true,
+  "finch": { "permissions": "manual", "peer_commands": "block",
+             "peer_command_regex": "^\\s*/" } }
+EOF</code></pre>
+   </div>
+   <div>
+    <div class="scroll"><table>
+     <tr><th>Поле</th><th>Что значит</th></tr>
+     <tr><td><code>settings</code></td><td>файл с хуками GigaCode (фрагмент settings)</td></tr>
+     <tr><td><code>settings_env</code></td><td>переменные, через которые GigaCode найдёт свой settings</td></tr>
+     <tr><td><code>pin</code></td><td>файлы, из которых складывается «версия» охраны</td></tr>
+     <tr><td><code>env</code></td><td>доп. переменные сессии; <code>*_SAFE_MODE=0</code> не даёт <code>.env</code> проекта выключить хуки</td></tr>
+     <tr><td><code>check</code></td><td>команда кнопки «Проверить»</td></tr>
+     <tr><td><code>required</code></td><td>если охрану выключат, щит станет красным (работать не мешает)</td></tr>
+     <tr><td><code>permissions: manual</code></td><td>Finch не отвечает «разрешить» за человека на вопросы GigaCode в этой сессии</td></tr>
+     <tr><td><code>peer_commands: block</code></td><td>другие сессии не могут вписать сюда команду вида <code>/qa:start</code>; обычный текст проходит</td></tr>
+    </table></div>
+    <p class="cap">Подстановки: <code>${PROJECT_ROOT}</code> — корень проекта, <code>${SNAPSHOT}</code> — одобренная копия файлов, <code>${NODE}</code> — путь к node, <code>${HOME}</code>.</p>
+   </div>
+  </div>
+
+  <h3>2.2. Включить</h3>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li>Откройте в Finch проект (или любой терминал в его папке, хоть в подпапке).</li>
+     <li>В правом нижнем углу появится карточка <b>«Проект … просит включить охрану»</b>. «Показать» откроет, что именно будет подложено: хуки, переменные, файлы.</li>
+     <li>Нажмите <b>«Включить»</b>. Finch запомнит эту версию файлов («снимок») и с этого момента даёт её каждой <em>новой</em> сессии в проекте.</li>
+     <li><b>Откройте новую вкладку</b> в проекте и запустите GigaCode там. Вкладки, открытые до включения, остаются без охраны: щит у них красный.</li>
+    </ol>
+    <div class="do">Карточку можно закрыть «Не сейчас». Включить позже — через ⌘⇧P › «Охрана проектов».</div>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: карточка охраны в углу окна">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">guard-try · 1 <svg class="shield dim"><use href="#sh"/></svg></span><span class="tab">autotests · 1</span></div>
+     <div class="term"><span class="dim">guard-try %</span> <span class="dim">▍</span></div>
+     <div class="toast">
+      <div style="display:flex;gap:8px;align-items:center;font-weight:700"><svg class="shield ok"><use href="#sh"/></svg>Проект guard-try просит включить охрану</div>
+      <div class="dim" style="margin:4px 0 8px">Проба охраны: хуков GigaCode — 1</div>
+      <span class="btn s">Включить</span><span class="btn">Показать</span><span class="btn">Не сейчас</span>
+     </div>
+    </div>
+    <p class="cap">Серый щит у вкладки: проект просит охрану, решения ещё нет.</p>
+   </div>
+  </div>
+
+  <h3>2.3. Проверить, что работает</h3>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li>В <b>новой</b> вкладке проекта:
+<pre><code>env | grep -E 'FINCH_GUARD|SYSTEM_SETTINGS'</code></pre>
+      должны быть <code>FINCH_GUARD=guard-try</code> и две переменные <code>…_SYSTEM_SETTINGS_PATH</code>. Во вкладке другого проекта эта команда ничего не выводит.</li>
+     <li>Запустите GigaCode и попросите прочитать любой файл. В <code>~/guard-try/witness.log</code> появится строка — хук сработал. Сессии других проектов в этот лог не пишут.</li>
+     <li>Щит на вкладке <b class="ok">зелёный</b>. Наведите мышь — подсказка «Под охраной проекта».</li>
+     <li>Из Терминала: <code>hc guard ls</code> — проект в состоянии <code>on</code>, номер версии, список сессий под охраной.</li>
+    </ol>
+   </div>
+   <div>
+    <div class="scroll"><table>
+     <tr><th>Щит</th><th>Что значит</th><th>Что делать</th></tr>
+     <tr><td><svg class="shield ok"><use href="#sh"/></svg> зелёный</td><td>сессия под охраной</td><td>ничего</td></tr>
+     <tr><td><svg class="shield" style="color:#8b919b"><use href="#sh"/></svg> серый</td><td>не решено или выключено</td><td>включить в карточке или на панели</td></tr>
+     <tr><td><svg class="shield bad"><use href="#sh"/></svg> красный</td><td>GigaCode в охраняемом проекте работает без охраны (вкладка открыта до включения или <code>cd</code> из другой папки), или охрану выключили, а проект её требует</td><td>«Перезапустить под охраной» в карточке: старая сессия закроется, GigaCode продолжит её в проекте под охраной</td></tr>
+     <tr><td><svg class="shield warn"><use href="#sh"/></svg> жёлтый</td><td>охрану не удалось подключить (ошибка в манифесте, нет node)</td><td>текст ошибки — в карточке и на панели; сессия работает без охраны</td></tr>
+    </table></div>
+   </div>
+  </div>
+
+  <h3>2.4. Панель «Охрана проектов»: новая версия, выключение, проверка</h3>
+  <div class="row">
+   <div>
+    <p>⌘⇧P › <b>«Охрана проектов»</b>. По строке на проект:</p>
+    <ul>
+     <li><b>Выключить / Включить</b> — для новых сессий проекта.</li>
+     <li><b>Показать</b> — что получит GigaCode: переменные, собранный settings, файлы версии, сам манифест.</li>
+     <li><b>Проверить</b> — запускает команду <code>check</code> из манифеста в новой вкладке.</li>
+     <li><b>Применить новую версию</b> и <b>Что изменилось</b> — появляются, когда файлы охраны в проекте поменялись (<code>git pull</code>, правка). Пока вы не применили, все сессии стартуют со <em>старой</em> одобренной версией, даже если модель переписала файлы в проекте. «Что изменилось» показывает построчную разницу.</li>
+     <li>Переключатель сверху выключает охрану для всех проектов сразу.</li>
+     <li>«+ Добавить папку» — если проект ещё не открыт в Finch.</li>
+    </ul>
+    <div class="note">Если кто-то поправит собранный settings в обход Finch, Finch за несколько секунд вернёт его и покажет карточку «Охрана … изменена в обход Finch».</div>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: панель «Охрана проектов»">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">Охрана</span></div>
+     <div class="body pane">
+      <div style="display:flex;gap:8px;align-items:center;font-weight:700"><svg class="shield"><use href="#sh"/></svg>Охрана проектов</div>
+      <div><span class="sw"></span>Охранять проекты, которые об этом просят</div>
+      <div class="prow">
+       <div style="display:flex;gap:10px;align-items:center"><svg class="shield ok"><use href="#sh"/></svg><div style="flex:1"><b>Проба охраны</b><div class="dim" style="font-size:11px">/Users/you/guard-try</div></div><div style="text-align:right"><span class="ok">включена · новая версия</span><div class="dim" style="font-size:11px">9f2c1a7b · сессий: 2</div></div></div>
+       <div class="box" style="margin:8px 0 6px">Ждёт новая версия a1b2c3d4: сессии пока стартуют с 9f2c1a7b. <span class="btn s">Применить новую версию</span><span class="btn">Что изменилось</span></div>
+       <span class="btn">Выключить</span><span class="btn">Показать</span><span class="btn">Проверить</span>
+      </div>
+      <div class="prow" style="border:0">
+       <div style="display:flex;gap:10px;align-items:center"><svg class="shield" style="color:#8b919b"><use href="#sh"/></svg><div style="flex:1"><b>autotests</b><div class="dim" style="font-size:11px">/Users/you/autotests</div></div><span class="dim">не решено</span></div>
+       <span class="btn s">Включить</span><span class="btn">Показать</span>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <h3>2.5. Что охрана делает ещё</h3>
+  <ul>
+   <li><b>Вопросы GigaCode в охраняемой сессии</b> («Разрешить выполнение: …?») Finch не отвечает сам по правилу «разрешить»: карточка всегда показывается вам с пометкой «Вопрос в охраняемой сессии». Правила «запретить» по-прежнему срабатывают.</li>
+   <li><b>Другие сессии</b> (агент соседнего проекта через <code>hc send</code>) не могут вписать в охраняемую команду вида <code>/qa:start</code>: получат отказ «only a person gives it commands». Обычный текст доходит. Вы сами печатаете в сессию как раньше.</li>
+   <li>После перезагрузки Mac или сбоя охраняемая сессия возвращается под той же охраной.</li>
+   <li>Не охраняется: GigaCode, запущенный в обычном Терминале macOS, мимо Finch. Это ловит сервер guard (нет событий от хуков — нет аттестации).</li>
+  </ul>
+ </div>
+</section>
+
+<section class="band part" id="board">
+ <div class="wrap">
+  <h2>3. Задачи (канбан)</h2>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li><b>Включите раскладку:</b> «Настройки › Вид» › <b>PA-Advanced Beta</b>. Над терминалами появится переключатель <b>Терминалы | Задачи | Сценарии</b> с пометкой BETA.</li>
+     <li>Откройте проект и выберите <b>«Задачи»</b>. Доска своя у каждого проекта.</li>
+     <li><b>«＋ Задача»</b>: заголовок и описание. Описание — это первое сообщение агенту, поэтому пишите в нём, что сделать, ссылки и когда задача считается готовой. «Добавить» кладёт её в «Очередь».</li>
+     <li><b>«Начать ▸»</b> открывает GigaCode во вкладке проекта <code>#номер заголовок</code> и сразу отдаёт ему задачу. GigaCode остаётся в сессии, можно заходить и говорить с ним.</li>
+     <li>Дальше карточка <b>двигается сама</b>: агент работает — «В работе»; задал вопрос или застрял — «Ждёт вас» (красная рамка, «Открыть сессию»); сообщил доске, что закончил, — «На проверке» с доказательством: файл теста, команда и её результат.</li>
+     <li>На проверке: <b>«Принять»</b> — в «Готово». <b>«Вернуть»</b> — появится поле замечания, напишите, что исправить, и нажмите <b>«Отправить агенту»</b>. Замечание уйдёт в ту же сессию, карточка вернётся в «В работе».</li>
+    </ol>
+    <div class="note">Доска работает и когда открыты «Терминалы»: карточки двигаются в фоне. Колонки постоянные, настраивать нечего.</div>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: доска задач">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">qa-sdd · 1</span></div>
+     <div class="seg"><b>Терминалы</b><b class="on">Задачи</b><b>Сценарии</b><span class="badge">BETA</span><span style="flex:1"></span><span class="btn s">＋ Задача</span></div>
+     <div class="body cols">
+      <div class="col"><h4>Очередь</h4><div class="card"><div class="n">#4</div><div class="t">T31: автотест восстановления пароля</div><span class="btn s">Начать ▸</span></div></div>
+      <div class="col"><h4>В работе</h4><div class="card"><div class="n">#2 · session t7</div><div class="t">T20: автотест входа по SMS</div><span class="dim"><span class="dot" style="background:var(--work)"></span> работает · 3 мин</span></div></div>
+      <div class="col"><h4><span class="dot" style="background:var(--bad);border-radius:0"></span>Ждёт вас</h4><div class="card need"><div class="n">#3</div><div class="t">Починить flaky test_cart</div><div class="bad">Агент о чём-то спрашивает</div><span class="btn">Открыть сессию</span></div></div>
+      <div class="col"><h4>На проверке</h4><div class="card"><div class="n">#1</div><div class="t">T18: автотест корзины</div><div class="ok">Доказательство: tests/cart.spec.ts, npx playwright test — 6 passed</div><span class="btn s">Принять</span><span class="btn">Вернуть</span></div></div>
+      <div class="col"><h4>Готово</h4><div class="card"><div class="n">#0</div><div class="t">Обновить фикстуры</div></div></div>
+     </div>
+    </div>
+    <p class="cap">Пример содержимого доски. Карточка «На проверке» показывает, чем агент подтвердил готовность.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band part" id="flows">
+ <div class="wrap">
+  <h2>4. Сценарии (workflows)</h2>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li>В той же раскладке выберите <b>«Сценарии»</b>. Слева список: сначала сценарии проекта (<code>.finch/workflows/*.yaml</code>), потом шаблоны Finch — «Кейс Zephyr → автотест», «Починить падающий тест», «Ревью ветки».</li>
+     <li>Под названием — цепочка шагов (<code>агент → до зелёного → ask</code>) и подсказка, что ввести. Введите данные (например <code>T20</code>) и нажмите <b>«Запустить ▸»</b>.</li>
+     <li>Справа — ход прогона: <span class="ok">✓</span> готово, ↻ идёт, <b>?</b> ждёт вас. «Открыть» у шага переводит в его сессию: это обычная вкладка с GigaCode, можно вмешаться.</li>
+     <li>Шаг «пока не пройдёт» (<code>until</code>) запускает команду, падение отдаёт агенту на исправление и повторяет до лимита попыток.</li>
+     <li>Шаг «решение» (<code>ask</code>): <b>«Принять»</b> или <b>«Вернуть»</b> с замечанием. «Стоп» останавливает прогон, сессии остаются открытыми.</li>
+     <li>Чтобы изменить шаблон, нажмите <b>«Скопировать в проект»</b> и правьте файл в <code>.finch/workflows/</code>: он появится первым в списке.</li>
+    </ol>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: экран сценариев">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">qa-sdd · 1</span></div>
+     <div class="seg"><b>Терминалы</b><b>Задачи</b><b class="on">Сценарии</b><span class="badge">BETA</span></div>
+     <div class="fl">
+      <div>
+       <b>Сценарии</b>
+       <div class="box" style="margin-top:8px"><div style="display:flex"><b style="flex:1">Кейс Zephyr → автотест</b><span class="dim" style="font-size:11px">шаблон</span></div>
+        <div class="dim" style="font-size:11px;margin:3px 0">агент → агент → до зелёного → ask</div>
+        <div style="font-size:11px;color:#b9bec7;margin-bottom:4px">Номер кейса, например T20</div>
+        <div style="display:flex;gap:6px"><span class="field">T20</span><span class="btn s">Запустить ▸</span></div>
+        <div class="dim" style="font-size:11px;margin-top:5px">Скопировать в проект</div></div>
+       <div class="box"><div style="display:flex"><b style="flex:1">Починить падающий тест</b><span class="dim" style="font-size:11px">шаблон</span></div></div>
+      </div>
+      <div>
+       <div style="display:flex;gap:8px;align-items:center"><b style="flex:1">Кейс Zephyr → автотест · T20</b><span class="btn">Стоп</span></div>
+       <div class="step"><span class="k ok">✓</span><div style="flex:1">read · агент → zephyr-tool</div><span class="btn">Открыть</span></div>
+       <div class="step"><span class="k ok">✓</span><div style="flex:1">write · агент</div><span class="btn">Открыть</span></div>
+       <div class="step"><span class="k" style="color:var(--work)">↻</span><div style="flex:1">green · пока не пройдёт <span class="dim">npx playwright test --grep T20 · попытка 2 из 5</span></div></div>
+       <div class="step"><span class="k">?</span><div style="flex:1">approve · Принять результат по T20?<div style="margin-top:4px"><span class="btn s">Принять</span><span class="btn">Вернуть</span></div></div></div>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <h3>Свой сценарий: формат YAML</h3>
+  <div class="row">
+   <div>
+<pre><code>name: Кейс Zephyr → автотест
+input: Номер кейса, например T20
+steps:
+  - id: read
+    project: zephyr-tool      # другой проект, открытый в Finch
+    prompt: |
+      Найди кейс {input}, смежные и дубли,
+      запиши в {run}/case.md
+  - id: write
+    prompt: Напиши автотест по {run}/case.md
+  - id: green
+    until: npx playwright test --grep {input}
+    max: 5
+  - id: lint
+    run: npm run lint
+  - id: approve
+    ask: Принять результат по {input}?</code></pre>
+   </div>
+   <div>
+    <div class="scroll"><table>
+     <tr><th>Шаг</th><th>Что делает</th></tr>
+     <tr><td><code>prompt</code></td><td>задание агенту GigaCode; шаги одного проекта идут в одной сессии</td></tr>
+     <tr><td><code>until</code> + <code>max</code></td><td>команда повторяется, пока не пройдёт; падение уходит агенту</td></tr>
+     <tr><td><code>run</code></td><td>команда один раз; упала — прогон остановлен</td></tr>
+     <tr><td><code>ask</code></td><td>ваше решение: «Принять» или «Вернуть» с замечанием</td></tr>
+     <tr><td><code>project</code></td><td>выполнить шаг в другом проекте (он должен быть открыт в Finch)</td></tr>
+     <tr><td><code>{input}</code>, <code>{run}</code></td><td>что ввели при запуске; папка прогона <code>.finch/runs/&lt;id&gt;</code> (вне git), через неё шаги передают файлы</td></tr>
+    </table></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band part" id="trouble">
+ <div class="wrap">
+  <h2>5. Если что-то не так</h2>
+  <div class="scroll"><table>
+   <tr><th>Что видно</th><th>Почему</th><th>Что делать</th></tr>
+   <tr><td>«This view could not be re-rendered…» на «Сценариях»</td><td>ошибка беты 0.9.0-beta.1</td><td>поставить 0.9.0-beta.2 (часть 1)</td></tr>
+   <tr><td>Нет карточки «просит включить охрану»</td><td>терминал открыт не в папке проекта, или выбрано «Не сейчас»</td><td>открыть вкладку в проекте, или ⌘⇧P › «Охрана проектов»</td></tr>
+   <tr><td>Охрану включил, а <code>env</code> пустой</td><td>вкладка открыта до включения</td><td>новая вкладка; у старой «Перезапустить под охраной»</td></tr>
+   <tr><td>Жёлтый щит, «node is not on the terminal's PATH»</td><td>манифест использует <code>${NODE}</code>, а node не найден</td><td>поставить node или поправить PATH в профиле оболочки</td></tr>
+   <tr><td>«a newer version waits» / «новая версия» после <code>git pull</code></td><td>файлы охраны изменились</td><td>«Что изменилось», потом «Применить новую версию»</td></tr>
+   <tr><td>Агент соседней сессии пишет: «… is under the project guard»</td><td>он пытался отправить команду в охраняемую сессию</td><td>так и задумано; команду даёт человек</td></tr>
+   <tr><td>Карточка задачи застряла в «В работе»</td><td>агент закончил, но не сообщил доске</td><td>«Открыть сессию» и попросить агента сообщить доске (команда есть в тексте задачи); если сессия закрыта — «Вернуть в очередь»</td></tr>
+  </table></div>
+  <p class="cap" style="margin-top:16px">Подробное описание охраны для разработчиков — <code>docs/project-guard.md</code> в репозитории Finch; формат сценариев — <code>docs/finch/BETA.md</code>.</p>
+ </div>
+</section>
