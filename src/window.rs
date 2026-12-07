@@ -1542,7 +1542,9 @@ impl AppWindow {
     fn unseen_link_handlers(&self) -> impl Iterator<Item = &String> {
         let eligible = self.runtime.is_some() && self.layout_file_ok && !shipped_layouts().contains(&self.layout_name.as_str());
         self.folders.iter().filter(move |(id, found)| {
-            eligible && !found.link_rules.is_empty()
+            // Finch: shipped layouts name Finch's own handler (file-links), and clones keep
+            // it; a personal layout lists it by hand, so it is never added behind its back.
+            eligible && !found.link_rules.is_empty() && id.as_str() != "file-links"
                 && !self.failed_link_enrollments.contains(*id)
                 && !self.seen.contains(&format!("links:{id}"))
         }).map(|(id, _)| id)
@@ -2425,7 +2427,14 @@ impl AppWindow {
         if alerts.kind(Some(kind)).is_none() {
             return;
         }
-        if settings::get().sounds.enabled {
+        // Finch: a session muted from its menu (shared `finch.alerts.muted`, by address; a
+        // sub-agent follows its top agent) makes no sound and no note; the list keeps it.
+        let muted = {
+            let list = mods::shared("finch.alerts.muted");
+            let root = self.root_agent(addr);
+            [addr, root.as_str()].iter().any(|a| list.as_ref().and_then(|m| m.get(*a)).and_then(Value::as_bool) == Some(true))
+        };
+        if settings::get().sounds.enabled && !muted {
             crate::sound::play(kind);
         }
         // Needing the person brings a settled tab back.
@@ -2455,10 +2464,10 @@ impl AppWindow {
             "place": place, "space": space.map(|p| p.id.clone()), "tab": tab.map(|c| c.id.clone()), "read": false,
         }));
         // The Dock icon bounces (macOS), the taskbar entry flashes (X11, Windows).
-        if alerts.bounce && !self.window_active {
+        if alerts.bounce && !self.window_active && !muted {
             window.request_attention();
         }
-        if !alerts.toast {
+        if !alerts.toast || muted {
             return;
         }
         let (title, level) = match alert {
@@ -5128,6 +5137,7 @@ impl AppWindow {
         let mut toasts = Vec::new();
         let inset = settings::z(16.0);
         let gap = settings::z(8.0);
+        let corner = self.corner_floats_height();
         for o in &self.overlays {
             let id = o.id.clone();
             // Up to 1: a share of the window (terminals in overlays want room, not px).
@@ -5231,8 +5241,9 @@ impl AppWindow {
         // The padding gives the cards' shadows room while keeping their positions.
         let shadow = px(16.0);
         windows.push(
-            div().absolute().right(inset).bottom(inset)
-                .max_h((viewport.height - inset * 2.0).max(px(0.0)))
+            // Finch: above the cards floating in the same corner (permissions, guard, …).
+            div().absolute().right(inset).bottom(inset + corner)
+                .max_h((viewport.height - inset * 2.0 - corner).max(px(0.0)))
                 .flex().flex_col().items_end().gap(gap)
                 .children(update_error_slot)
                 .when(!toasts.is_empty(), |layer| layer.child(

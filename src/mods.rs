@@ -1473,6 +1473,11 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         .function("notify", |a| {
             let id = new_overlay_id();
             let n = from_host(a.value(0)?);
+            // Finch: Settings › Alerts › "Mods' notes" off: only errors and warnings show.
+            let quiet = shared("finch.corner.notes").and_then(|v| v.as_bool()) == Some(false);
+            if quiet && !matches!(n.get("level").and_then(Value::as_str), Some("error" | "warning")) {
+                return Ok(id.into());
+            }
             request(Request::OpenOverlay { id: id.clone(), spec: json!({ "kind": "toast", "notification": n }) });
             Ok(id.into())
         })

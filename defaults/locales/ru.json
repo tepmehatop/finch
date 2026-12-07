@@ -824,7 +824,30 @@
     "The view a .md file opens in; each file tab switches it any time.": "В каком виде открывается файл .md; на вкладке файла вид переключается в любой момент.",
     "Code": "Код",
     "Side by side": "Рядом",
-    "Preview": "Превью"
+    "Preview": "Превью",
+    "File links in terminals": "Ссылки на файлы в терминалах",
+    "Where a file path clicked in a terminal or agent session opens (Cmd-click on macOS, Ctrl-click on Linux): the system's app for that kind of file, a tab in Finch, or one app you pick (GigaIDE, IntelliJ IDEA, VS Code) at the line the link names. Web links and folders always go to the system.": "Где открывается путь к файлу, по которому щёлкнули в терминале или сессии агента (Cmd-клик на macOS, Ctrl-клик на Linux): в приложении системы для такого файла, во вкладке Finch или в одном выбранном приложении (GigaIDE, IntelliJ IDEA, VS Code) на строке из ссылки. Веб-ссылки и папки всегда открывает система.",
+    "/Applications/GIGA IDE.app or /opt/gigaide/bin/idea.sh": "/Applications/GIGA IDE.app или /opt/gigaide/bin/idea.sh",
+    "Windows in the corner": "Окна в углу",
+    "Permission requests": "Запросы разрешений",
+    "GigaCode asks \"may I run this?\" and no rule decides. Off: answer in the terminal. A guarded project's questions always show.": "GigaCode спрашивает «можно выполнить?», и ни одно правило не решает. Выкл.: отвечайте в терминале. Вопросы проекта под охраной показываются всегда.",
+    "A project asks to turn its guard on, has a new version, or a session runs without it.": "Проект просит включить охрану, у неё новая версия или сессия работает без неё.",
+    "A session's context is full: hand it over to a new one.": "Контекст сессии заполнен: передать работу новой сессии.",
+    "The Stop button while a retry waits. Off: retries still happen.": "Кнопка «Стоп», пока ждёт повтор. Выкл.: повторы всё равно идут.",
+    "Mods' notes": "Заметки модов",
+    "Short notes from mods (\"Guard is on\", \"Saved\"). Errors always show.": "Короткие заметки модов («Охрана включена», «Сохранено»). Ошибки показываются всегда.",
+    "Muted sessions": "Сессии без оповещений",
+    "No sounds, notes or corner windows from these; they still show in the lists. Right-click a terminal to mute or unmute it.": "От них нет звуков, заметок и окон в углу; в списках они видны как обычно. Включить или выключить — правый клик по терминалу.",
+    "None. Right-click a session's terminal › Mute alerts from this session.": "Нет. Правый клик по терминалу сессии › Без оповещений от этой сессии.",
+    "Unmute": "Вернуть оповещения",
+    "Open file links in": "Открывать ссылки на файлы",
+    "System: each kind of file in its usual app (Markdown may go to Obsidian, code to VS Code). Finch: a tab next to the session. App: always the one below.": "Система: каждый тип файла в своём приложении (Markdown может уйти в Obsidian, код — в VS Code). Finch: вкладка рядом с сессией. Приложение: всегда то, что указано ниже.",
+    "Finch tab": "Вкладка Finch",
+    "Find the installed ones, or type the path: macOS, the .app; Linux, the launcher (bin/idea.sh of GigaIDE).": "Найдите установленные или впишите путь: на macOS — к .app, на Linux — к запускателю (bin/idea.sh у GigaIDE).",
+    "Find": "Найти",
+    "No IDE or editor found; type the path above.": "IDE и редакторы не найдены; впишите путь выше.",
+    "Alerts from this session on": "Вернуть оповещения от этой сессии",
+    "Mute alerts from this session": "Без оповещений от этой сессии"
   },
   "patterns": [
     [
@@ -1338,6 +1361,14 @@
     [
       "Not copied: (.+)",
       "Не скопировано: $1"
+    ],
+    [
+      "Opens with (.+)\\. Not found: type the path to the app \\(macOS: the \\.app; Linux: its launcher, such as bin/idea\\.sh\\)\\.",
+      "Открывает $1. Нет в списке — впишите путь к приложению (macOS: .app; Linux: запускатель, например bin/idea.sh)."
+    ],
+    [
+      "Started in (.+)",
+      "Запущено в $1"
     ]
   ]
 }

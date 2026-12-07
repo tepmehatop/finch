@@ -16,6 +16,9 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, hc, notify, shared, setShared, checking, run, finch, theme } from "finch";
 import { diagnose } from "./rules.js";
+// Finch: Settings › Alerts › Windows in the corner, and sessions muted from their menu.
+const cornerOn = (key) => shared(`finch.corner.${key}`) !== false;
+const muted = (address) => Boolean(address && (shared("finch.alerts.muted") ?? {})[address]);
 
 const CHECK_MS = 5000;
 const DELAY_MS = 60 * 1000;
@@ -122,7 +125,7 @@ export default class Retry extends View {
   }
 
   render() {
-    const list = this.shown();
+    const list = cornerOn("retry") ? this.shown().filter(([address]) => !muted(address)) : [];
     if (!list.length) return div();
     const t = theme();
     const now = Date.now();

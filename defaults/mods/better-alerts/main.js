@@ -82,6 +82,8 @@ class BetterAlerts extends View {
       // Only needs-you and finished have a setting, so this also skips every other status.
       if (!this.settings.alerts[a.status] || alerts.system === false || alerts[a.status] === false) continue;
       if (a.status === "done" && (!BUSY.has(before) || looking(a))) continue;
+      // Finch: a session muted from its menu stays quiet.
+      if ((shared("finch.alerts.muted") ?? {})[a.address]) continue;
       this.post(a);
     }
     for (const address of this.seen.keys()) if (!live.has(address)) this.seen.delete(address);

@@ -5,7 +5,15 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "finch";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, shared, setShared } from "finch";
+
+// Finch: shared "finch.alerts.muted" ({ address: true }): sessions that stay quiet.
+function muteSession(address, on) {
+  const next = { ...(shared("finch.alerts.muted") ?? {}) };
+  if (on) next[address] = true;
+  else delete next[address];
+  setShared("finch.alerts.muted", next);
+}
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -61,6 +69,12 @@ function items(p, git) {
                 ? ["Use Finch right-click menu", "terminal.right_click", { terminal: term.address, to: "menu" }]
                 : ["Send right-clicks to pane", "terminal.right_click", { terminal: term.address, to: "program" }],
             ]
+          : []),
+        // Finch: no sounds, notes or corner windows from this session (Settings › Alerts lists them).
+        ...(term && !parent
+          ? [(shared("finch.alerts.muted") ?? {})[term.address]
+              ? ["Alerts from this session on", "alerts.mute", { terminal: term.address, muted: false }]
+              : ["Mute alerts from this session", "alerts.mute", { terminal: term.address, muted: true }]]
           : []),
         ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
@@ -127,6 +141,7 @@ export default class Menu extends View {
     if (!it) return;
     closeOverlay(props()?.overlay);
     if (it[3]?.focus) run("pane.focus", { terminal: it[3].focus });
+    if (it[1] === "alerts.mute") return muteSession(it[2].terminal, it[2].muted);
     if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 520, height: 620 }), props: it[2] });
     else run(it[1], it[2]);
   }

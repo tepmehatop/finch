@@ -14,9 +14,12 @@
 //   turn on/off, show what is given, check, apply a new version and see what changed.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { checking, guardApprove, guardPreview, guardProjects, guardSet, knownAgents, notify, props, run, setShared, shared, terminals, theme } from "finch";
-import { cardText, cards, leaf, restartArgv, shields, short, stateText } from "./model.js";
+import { agents, checking, focused, guardApprove, guardPreview, guardProjects, guardSet, knownAgents, notify, props, run, setShared, shared, spaces, terminals, theme } from "finch";
+import { cardText, cards, inProject, leaf, restartArgv, shields, short, stateText } from "./model.js";
 
+// Finch: Settings › Alerts › Windows in the corner, and sessions muted from their menu.
+const cornerOn = (key) => shared(`finch.corner.${key}`) !== false;
+const muted = (address) => Boolean(address && (shared("finch.alerts.muted") ?? {})[address]);
 const SHIELDS = "finch.guard.shields";
 const FOLDERS = "finch.guard.folders"; // folders the person added in the panel
 const CHECK_MS = 2000;
@@ -24,6 +27,29 @@ const YELLOW = "#d4a72c";
 
 const folders = () => (Array.isArray(shared(FOLDERS)) ? shared(FOLDERS) : []);
 const modOn = () => (shared("finch.mods") ?? {}).guard !== false;
+
+// The space a project's sessions live in: the given terminal's (its finch.space label, or
+// the agent list's), else any space with a terminal in that folder. Null: none open.
+export function spaceOf(root, terminal = null) {
+  const list = terminals();
+  const own = terminal && list.find((t) => t.address === terminal);
+  const label = own?.labels?.["finch.space"];
+  const listed = terminal && agents().find((a) => a.address === terminal)?.space;
+  if (listed || label) return listed || label;
+  const ids = new Set(spaces().map((s) => s.id));
+  const near = list.find((t) => inProject(t?.foreground?.cwd || t?.cwd, root) && ids.has(t?.labels?.["finch.space"]));
+  return near?.labels?.["finch.space"] ?? null;
+}
+
+// A new tab for a project, in the project's own space whatever is shown now; the person
+// stays where they are and a note says where it went.
+function openInProject(root, terminal, tab) {
+  const space = tab.space ?? spaceOf(root, terminal);
+  const here = focused()?.space;
+  if (!space) return run("space.new", { folder: tab.folder, tab: tab.name, argv: tab.argv });
+  run("tab.new", { ...tab, space, focus: space === here });
+  if (space !== here) notify({ title: `Started in ${leaf(root)}`, body: tab.name, level: "info", timeout: 5000, action: { name: "space.select", args: { id: space } } });
+}
 
 export function openPanel(root = null) {
   run("tab.new", { mod: "guard", name: "Guard", props: { role: "panel", root } });
@@ -93,14 +119,17 @@ export default class Guard extends View {
 
   check(p) {
     if (!p.check?.length) return notify({ title: "The project names no check", body: "Add \"check\" to .finch/guard.json.", level: "info" });
-    run("tab.new", { folder: p.root, name: `check ${p.id}`, argv: p.check });
+    openInProject(p.root, null, { folder: p.root, name: `check ${p.id}`, argv: p.check });
   }
 
   async restart(card, cx) {
     let giga = null;
     try { giga = (await knownAgents({ on: null })).find((a) => a.installed && /gigacode/.test(String(a.key ?? a.run?.[0] ?? ""))); } catch {}
+    // Finch: the space is read before the old terminal goes, and the new session starts
+    // there, not in whatever project is shown when the button is pressed.
+    const space = spaceOf(card.root, card.terminal);
     run("terminal.kill", { terminal: card.terminal });
-    run("tab.new", { folder: card.root, name: `GigaCode · ${leaf(card.root)}`, argv: restartArgv(giga?.run) });
+    openInProject(card.root, null, { folder: card.root, name: `GigaCode · ${leaf(card.root)}`, argv: restartArgv(giga?.run), ...(space ? { space } : {}) });
     this.seen[card.key] = true;
     delete this.confirm[card.terminal];
     cx.notify();
@@ -236,8 +265,8 @@ export default class Guard extends View {
   render() {
     const t = theme();
     if (this.panel) return this.renderPanel(t);
-    if (!modOn()) return div();
-    const list = cards(this.data.projects, terminals(), this.seen);
+    if (!modOn() || !cornerOn("guard")) return div();
+    const list = cards(this.data.projects, terminals(), this.seen).filter((c) => !muted(c.terminal));
     if (!list.length) return div();
     return v_flex().gap(10).p(8).children(list.slice(0, 4).map((c) => this.card(t, c)));
   }

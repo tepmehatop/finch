@@ -102,5 +102,8 @@
     14.0,
     14.0
   ],
-  "preview": "layouts/win98.svg"
+  "preview": "layouts/win98.svg",
+  "link_handlers": [
+    "file-links"
+  ]
 }

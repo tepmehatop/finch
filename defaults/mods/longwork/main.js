@@ -13,6 +13,9 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, checking, exec, focused, panes, spaces, gigacodeLogById, gigacodeLogOf, gigacodeSession, gigacodeSessions, hc, knownAgents, props, readTextFile, run, setShared, shared, terminals, theme, writeTextFile } from "finch";
 import { CHECKLIST, cardText, cards, continuePrompt, dueNow, full, handoverFile, handoverPrompt, handoverReady, limitOf, missingExcludes, parseChecklist, progress } from "./model.js";
+// Finch: Settings › Alerts › Windows in the corner, and sessions muted from their menu.
+const cornerOn = (key) => shared(`finch.corner.${key}`) !== false;
+const muted = (address) => Boolean(address && (shared("finch.alerts.muted") ?? {})[address]);
 
 const COUNTS = "finch.checklist.counts";
 const JOBS = "finch.longwork.jobs";
@@ -234,8 +237,8 @@ export default class Longwork extends View {
   render() {
     const t = theme();
     if (this.panel) return this.renderPanel(t);
-    if (!handoverOn()) return div();
-    const list = cards(this.rows, limit(), mode(), this.seen);
+    if (!handoverOn() || !cornerOn("longwork")) return div();
+    const list = cards(this.rows, limit(), mode(), this.seen).filter((c) => !muted(c.address));
     if (!list.length) return div();
     return v_flex().gap(10).p(8).children(list.slice(0, 3).map((c) => this.card(t, c)));
   }

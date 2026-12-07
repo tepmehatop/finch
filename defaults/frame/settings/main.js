@@ -2,7 +2,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, run, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared, exec, openOverlay } from "finch";
+import { hc, run, terminals, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared, exec, openOverlay } from "finch";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -36,6 +36,7 @@ const EXTRAS = [
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
   { id: "retry", title: "Auto-retry", about: "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.", on: true },
+  { id: "file-links", title: "File links in terminals", about: "Where a file path clicked in a terminal or agent session opens (Cmd-click on macOS, Ctrl-click on Linux): the system's app for that kind of file, a tab in Finch, or one app you pick (GigaIDE, IntelliJ IDEA, VS Code) at the line the link names. Web links and folders always go to the system.", on: true },
   { id: "md-editor", title: "Markdown editor", about: "A .md file opens in an editor: code with a toolbar and shortcuts, code and preview side by side, or a preview you edit block by block (a click opens a block's source in place; task boxes tick). Enter continues a list; an outline of the headings; tables lined up; a pasted image goes to assets/ next to the file.", on: true },
   { id: "worktree-setup", title: "Worktree setup", about: "A new worktree gets what git leaves behind in the main checkout (.env, local configs, .gigacode/; you tick which), and a command runs there first (installing dependencies). A project can name both in .finch/worktree.json.", on: true },
   { id: "checklist", title: "Task checklist", about: "For a task of more than five steps GigaCode keeps its plan in .finch/checklist.md and ticks steps as it goes; after its context is compressed it reads the plan again. The tab shows how far it is (9/20); the steps are in More › Long tasks.", on: false },
@@ -47,6 +48,13 @@ const EXTRAS = [
 ];
 // Finch: the context size that starts a handover (shared with mods/longwork), 20K to 1M.
 const handoverLimit = () => { const n = Math.round(Number(shared("finch.handover.limit"))); return Number.isFinite(n) && n >= 20000 ? Math.min(n, 1000000) : 80000; };
+// Finch: where file links open (shared with mods/file-links).
+const linkMode = () => (["finch", "app"].includes(shared("finch.links.files")) ? shared("finch.links.files") : "system");
+// Apps that open source files: macOS bundles, Linux IDE launchers and editors on PATH.
+const FIND_APPS = `{ for d in /Applications "$HOME/Applications" "$HOME/Applications/JetBrains Toolbox"; do [ -d "$d" ] && ls -d "$d"/*.app; done
+  for p in /opt/*/bin/*.sh /opt/*/*/bin/*.sh "$HOME"/*/bin/*.sh "$HOME"/.local/share/JetBrains/Toolbox/apps/*/bin/*.sh "$HOME"/.local/share/JetBrains/Toolbox/apps/*/*/bin/*.sh; do [ -x "$p" ] && echo "$p"; done
+  for c in gigaide giga-ide idea code codium cursor subl; do command -v "$c"; done; } 2>/dev/null | grep -iE 'giga|idea|intellij|storm|charm|goland|clion|rider|code|codium|cursor|sublime|subl|zed' | grep -viE 'xcode|/bin/(format|inspect|ltedit|remote-dev-server|jetbrains_client|fsnotifier|repair|restart|game-tools)' | awk '!seen[$0]++'; true`;
+const appLabel = (p) => { const parts = String(p).replace(/\/+$/, "").split("/"); const last = parts.pop() ?? ""; return /\.app$/i.test(last) ? last.slice(0, -4) : parts.at(-1) === "bin" && parts.length > 1 ? `${parts.at(-2)} · ${last}` : last; };
 // Finch: auto-retry's tries in a row (shared with mods/retry).
 const retries = () => Math.min(10, Math.max(1, Math.round(Number(shared("finch.retry.max") ?? 3)) || 3));
 const EXTRA_LAYOUTS = [
@@ -88,6 +96,10 @@ export default class Settings extends View {
       const edit = this.machineEdit;
       if (edit?.action === "rename") this.machineAction(edit.machine, "rename", cx, edit.name);
     });
+    // Finch: the app file links open in (mods/file-links); saved as it's typed.
+    this.linkApp = InputState.new({ value: String(shared("finch.links.app") ?? ""), placeholder: "/Applications/GIGA IDE.app or /opt/gigaide/bin/idea.sh" });
+    this.linkApp.on("change", (_e, cx) => { setShared("finch.links.app", this.linkApp.value().trim()); cx.notify(); });
+    this.foundApps = null; // null: not looked yet; [] nothing found
     this.person = {};
     this.raw = null;
     this.previews = {}; // layout name -> its "preview" picture
@@ -840,11 +852,34 @@ export default class Settings extends View {
         .child(set("system"))))
       .when(Boolean(this.notificationTest), (el) => el.child(div().pt(8).text_size(12.5).line_height("18px").text_color(this.notificationTest.ok ? t.dim : t.blocked).child(this.notificationTest.message)))
       .child(this.row(t, "Notification list", "Everything that needed you, newest first; the bell in the status bar opens it.", this.button(t, "st-alert-inbox", "Open", () => openOverlay({ mod: "inbox", kind: "dialog", width: 380, height: 460 }))))
+      .child(this.corner(t))
       .child(div().pt(18).child(this.heading(t, "Sounds")))
       .child(this.row(t, "Play sounds", "When an agent needs you, and when one finishes while you're not looking.", this.toggle(t, "st-sounds", soundsOn, (_e, cx) => this.change((p) => (p.sounds = { ...(p.sounds ?? {}), enabled: !soundsOn }), cx))))
       .child(this.row(t, "An agent needs you", file(sounds.blocked), this.button(t, "st-play-blocked", "Play", () => playSound("blocked"))))
       .child(this.row(t, "An agent finished", file(sounds.done), this.button(t, "st-play-done", "Play", () => playSound("done"))))
       .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Want your own sounds? Ask your agent to set sounds.done and sounds.blocked in settings.json to an MP3."));
+  }
+
+  // Finch: the windows in the bottom-right corner, each kind on or off, and the sessions
+  // muted from their right-click menu (shared "finch.alerts.muted").
+  corner(t) {
+    const flag = (key) => shared(key) !== false;
+    const set = (key) => this.toggle(t, `st-corner-${key.replace(/\W+/g, "-")}`, flag(key), (_e, cx) => { setShared(key, !flag(key)); cx.notify(); });
+    const muted = Object.keys(shared("finch.alerts.muted") ?? {});
+    const all = terminals();
+    const nameOf = (address) => { const x = all.find((k) => k.address === address); return x ? `${x.labels?.where || x.name || x.program?.name || address}` : `${address} (closed)`; };
+    const unmute = (address) => (_e, cx) => { const next = { ...(shared("finch.alerts.muted") ?? {}) }; delete next[address]; setShared("finch.alerts.muted", next); cx.notify(); };
+    return v_flex().w_full()
+      .child(div().pt(18).child(this.heading(t, "Windows in the corner")))
+      .child(this.row(t, "Permission requests", "GigaCode asks \"may I run this?\" and no rule decides. Off: answer in the terminal. A guarded project's questions always show.", set("finch.permissions.card")))
+      .child(this.row(t, "Project guard", "A project asks to turn its guard on, has a new version, or a session runs without it.", set("finch.corner.guard")))
+      .child(this.row(t, "Long tasks", "A session's context is full: hand it over to a new one.", set("finch.corner.longwork")))
+      .child(this.row(t, "Auto-retry", "The Stop button while a retry waits. Off: retries still happen.", set("finch.corner.retry")))
+      .child(this.row(t, "Mods' notes", "Short notes from mods (\"Guard is on\", \"Saved\"). Errors always show.", set("finch.corner.notes")))
+      .child(this.row(t, "Muted sessions", muted.length ? "No sounds, notes or corner windows from these; they still show in the lists. Right-click a terminal to mute or unmute it." : "None. Right-click a session's terminal › Mute alerts from this session.", div()))
+      .children(muted.map((address) => h_flex().w_full().pl(16).py(4).gap(10).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.foreground).child(nameOf(address)))
+        .child(this.button(t, `st-unmute-${address.replace(/\W+/g, "-")}`, "Unmute", unmute(address)))));
   }
 
   // Posts a test notification the way the System notifications mod does, and says what to check
@@ -889,6 +924,40 @@ export default class Settings extends View {
           .child(label)));
   }
 
+  // Finch: file links (mods/file-links): where they open and which app.
+  linkRows(t) {
+    const mode = linkMode();
+    const rows = [this.row(t, "Open file links in", "System: each kind of file in its usual app (Markdown may go to Obsidian, code to VS Code). Finch: a tab next to the session. App: always the one below.",
+      this.choice(t, "st-links-mode", mode, [["system", "System"], ["finch", "Finch tab"], ["app", "App"]], (v, cx) => { setShared("finch.links.files", v); cx.notify(); }))];
+    if (mode !== "app") return rows;
+    const app = String(shared("finch.links.app") ?? "").trim();
+    rows.push(this.row(t, "App", app ? `Opens with ${appLabel(app)}. Not found: type the path to the app (macOS: the .app; Linux: its launcher, such as bin/idea.sh).` : "Find the installed ones, or type the path: macOS, the .app; Linux, the launcher (bin/idea.sh of GigaIDE).",
+      h_flex().gap(8).items_center().flex_none()
+        .child(div().w(300).h(28).px(8).flex().items_center().rounded(6).border_1().border_color(t.border).bg(t.background).child(Input.new(this.linkApp).w_full().text_size(12.5).text_color(t.foreground)))
+        .child(this.button(t, "st-links-find", "Find", (_e, cx) => this.findApps(cx)))));
+    if (Array.isArray(this.foundApps)) {
+      rows.push(v_flex().w_full().pl(16).pb(8).gap(2)
+        .when(this.foundApps.length === 0, (el) => el.child(div().text_size(12.5).text_color(t.dim).child("No IDE or editor found; type the path above.")))
+        .children(this.foundApps.map((p, i) => h_flex().id(`st-links-app-${i}`).h(28).px(8).gap(10).items_center().rounded(6).cursor_pointer()
+          .bg(p === app ? t.selected : t.background).hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { setShared("finch.links.app", p); this.linkApp.set_value(p); this.foundApps = null; cx.notify(); })
+          .child(div().flex_none().text_size(13).text_color(t.foreground).child(appLabel(p)))
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(p)))));
+    }
+    return rows;
+  }
+
+  findApps(cx) {
+    this.foundApps = null;
+    cx.spawn(async (cx) => {
+      const r = await exec("sh", ["-c", FIND_APPS], { timeout: 10000 }).catch(() => null);
+      const list = String(r?.stdout ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const rank = (p) => (/giga/i.test(p) ? 0 : /idea|intellij|storm|charm/i.test(p) ? 1 : 2);
+      this.foundApps = list.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+      cx.notify();
+    });
+  }
+
   mods(t) {
     const state = shared("finch.mods") ?? {};
     const isOn = (x) => (x.id in state ? state[x.id] !== false : x.on);
@@ -914,6 +983,8 @@ export default class Settings extends View {
         // Finch: when GigaCode writes to other sessions: when asked, or on its own.
         ...(x.id === "sessions-link" && isOn(x) ? [this.row(t, "When to write to other sessions", "When asked: only when you tell it to pass something on. On its own: it checks which projects are open nearby and, when the problem is in one of them (a broken reporter while writing tests), writes to that project's agent itself and tells you in one line. Messages between sessions show in each session's Feed.",
           this.choice(t, "st-sessions-mode", shared("finch.sessions.mode") ?? "manual", [["manual", "When asked"], ["auto", "On its own"]], (v, cx) => { setShared("finch.sessions.mode", v); cx.notify(); }))] : []),
+        // Finch: where file links from terminals open (mods/file-links).
+        ...(x.id === "file-links" && isOn(x) ? this.linkRows(t) : []),
         // Finch: how a Markdown file opens (mods/file-tab).
         ...(x.id === "md-editor" && isOn(x) ? [this.row(t, "Open Markdown as", "The view a .md file opens in; each file tab switches it any time.",
           this.choice(t, "st-md-mode", ["code", "split"].includes(shared("finch.md.mode")) ? shared("finch.md.mode") : "preview", [["code", "Code"], ["split", "Side by side"], ["preview", "Preview"]], (v, cx) => { setShared("finch.md.mode", v); cx.notify(); }))] : []),

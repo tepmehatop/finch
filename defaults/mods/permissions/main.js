@@ -18,6 +18,8 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { agents, checking, exec, focused, hc, notify, props, run, setShared, shared, terminals, theme } from "finch";
 import { decideFor, manual, patternFor, readDialog } from "./rules.js";
+// Finch: sessions muted from their menu (Settings › Alerts lists them).
+const muted = (address) => Boolean(address && (shared("finch.alerts.muted") ?? {})[address]);
 
 const RULES = "finch.permissions.rules";
 const LOG = "finch.permissions.log";
@@ -275,7 +277,7 @@ export default class Permissions extends View {
     const t = theme();
     if (this.panel) return this.renderPanel(t);
     // A guarded session's question is always shown: nothing else answers it.
-    const list = Object.entries(this.pending).filter(([address, p]) => this.dismissed[address] !== p.d.key && (p.guarded || shared(CARD) !== false));
+    const list = Object.entries(this.pending).filter(([address, p]) => this.dismissed[address] !== p.d.key && (p.guarded || (shared(CARD) !== false && !muted(address))));
     if (!list.length) return div();
     return v_flex().gap(10).p(8).children(list.map(([address, p]) => this.card(t, address, p)));
   }

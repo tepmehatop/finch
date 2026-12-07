@@ -376,5 +376,8 @@
       "edge": "bottom",
       "align": "start"
     }
+  ],
+  "link_handlers": [
+    "file-links"
   ]
 }

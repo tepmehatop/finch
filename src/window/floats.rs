@@ -23,6 +23,15 @@ const REVEAL_MS: f32 = 220.0;
 /// How long the pointer may be away before a floating block counts as not hovered.
 const LEAVE_MS: u64 = 280;
 
+/// Space between floats stacked at one place, in px at zoom 1.
+const STACK_GAP: f32 = 10.0;
+
+/// A rendered float: docked in its edge's layer, or free (being dragged).
+pub(super) enum Placed {
+    Docked(AnyElement),
+    Free(AnyElement),
+}
+
 pub fn slot(id: &str) -> String {
     format!("float:{id}")
 }
@@ -124,11 +133,59 @@ impl AppWindow {
         v
     }
 
+    /// Floats sharing an edge and a third share one layer and stack away from
+    /// the edge (in layout order, the first nearest it), so cards in one corner
+    /// never cover each other. One being dragged is drawn on its own.
     pub(super) fn render_floats(&self, n: &Node, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        n.floating.iter().filter(|f| !f.hidden).map(|f| self.render_float(n, f, cx)).collect()
+        let mut free = Vec::new();
+        let mut groups: Vec<((Edge, Align), Vec<AnyElement>)> = Vec::new();
+        for f in n.floating.iter().filter(|f| !f.hidden) {
+            match self.render_float(n, f, cx) {
+                Placed::Free(el) => free.push(el),
+                Placed::Docked(el) => match groups.iter_mut().find(|(at, _)| *at == (f.edge, f.align)) {
+                    Some((_, items)) => items.push(el),
+                    None => groups.push(((f.edge, f.align), vec![el])),
+                },
+            }
+        }
+        let mut out: Vec<AnyElement> = groups.into_iter().map(|((edge, align), items)| {
+            let mut layer = div().absolute().inset_0().p(settings::z(MARGIN)).flex();
+            layer = if edge.vertical() { layer.flex_row() } else { layer.flex_col() };
+            // The first float sits nearest the edge, the next ones further in. (gpui's
+            // justify start/end are the box's own sides, whatever the direction.)
+            layer = match edge {
+                Edge::Left | Edge::Top => layer.justify_start(),
+                Edge::Right => layer.flex_row_reverse().justify_end(),
+                Edge::Bottom => layer.flex_col_reverse().justify_end(),
+            };
+            layer = match align {
+                Align::Start => layer.items_start(),
+                Align::Center => layer.items_center(),
+                Align::End => layer.items_end(),
+            };
+            layer.children(items).into_any_element()
+        }).collect();
+        out.extend(free);
+        out
     }
 
-    fn render_float(&self, owner: &Node, f: &Float, cx: &mut Context<Self>) -> AnyElement {
+    /// How much of the window's bottom right the root's floats there take (with
+    /// their margin), so Finch's own notes stack above them, not over them.
+    pub(super) fn corner_floats_height(&self) -> Pixels {
+        let bounds = self.bounds.borrow();
+        let taken: Vec<Pixels> = self.chrome.floating.iter()
+            .filter(|f| !f.hidden && f.edge == Edge::Bottom && f.align == Align::End)
+            .filter(|f| self.float_drag.as_ref().is_none_or(|d| d.id != f.id))
+            .filter_map(|f| bounds.get(&slot(&f.id)).map(|b| b.size.height))
+            .filter(|h| *h >= px(1.0))
+            .collect();
+        if taken.is_empty() {
+            return px(0.0);
+        }
+        taken.iter().fold(px(0.0), |sum, h| sum + *h) + settings::z(STACK_GAP) * (taken.len() as f32 - 1.0) + settings::z(MARGIN)
+    }
+
+    fn render_float(&self, owner: &Node, f: &Float, cx: &mut Context<Self>) -> Placed {
         let slot = slot(&f.id);
         let content = match (&f.content, self.copies.get(&slot), self.terms.get(&slot)) {
             (Content::Terminal { .. }, _, Some(t)) => {
@@ -226,20 +283,18 @@ impl AppWindow {
             let size = bounds.get(&slot).map(|b| b.size).unwrap_or_default();
             let x = d.pointer.x - ob.origin.x - size.width * d.grab.0;
             let y = d.pointer.y - ob.origin.y - size.height * d.grab.1;
-            return div().absolute().inset_0().child(outer.absolute().left(x).top(y).opacity(0.92)).into_any_element();
+            return Placed::Free(div().absolute().inset_0().child(outer.absolute().left(x).top(y).opacity(0.92)).into_any_element());
         }
-        let mut layer = div().absolute().inset_0().p(settings::z(MARGIN)).flex();
-        layer = if f.edge.vertical() { layer.flex_row() } else { layer.flex_col() };
-        layer = match f.edge {
-            Edge::Left | Edge::Top => layer.justify_start(),
-            Edge::Right | Edge::Bottom => layer.justify_end(),
-        };
-        layer = match f.align {
-            Align::Start => layer.items_start(),
-            Align::Center => layer.items_center(),
-            Align::End => layer.items_end(),
-        };
-        layer.child(outer).into_any_element()
+        // A gap before each shown float, toward the one nearer the edge; an empty
+        // one (a watcher with nothing to say) takes no room at all.
+        let gap = settings::z(STACK_GAP);
+        let spaced = div().flex_none().when(!empty, |d| match f.edge {
+            Edge::Bottom => d.pt(gap),
+            Edge::Top => d.pb(gap),
+            Edge::Right => d.pl(gap),
+            Edge::Left => d.pr(gap),
+        });
+        Placed::Docked(spaced.child(outer).into_any_element())
     }
 
     fn float_press(&mut self, id: &str, owner: &str, at: Point<Pixels>) {

@@ -293,7 +293,9 @@ Properties any node can have:
   layout before changing this field. Other menus are unchanged.
 - Root only: `"link_handlers": ["my-browser", "my-viewer"]` chooses which mods
   handle Ctrl-clicks (Cmd-clicks on macOS) in terminals, in order. Clone a
-  shipped layout before adding link handlers.
+  shipped layout before adding link handlers. Shipped layouts name
+  `file-links`, Finch's own: file paths open where Settings › Mods › File links
+  says (the system, a Finch tab, or one app at the link's line).
 - Root only: `"toast": "my-toast"` chooses the mod that shows notifications
   (Finch's own and every `notify()`), in place of the shipped `toast`; an
   unknown mod logs a warning and falls back to `toast`. It gets the same

@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "place": "none",
+  "title": "File links",
+  "link_handlers": [
+    { "kind": "file", "pattern": "." }
+  ]
+}

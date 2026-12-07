@@ -382,5 +382,8 @@
       "edge": "bottom",
       "align": "end"
     }
+  ],
+  "link_handlers": [
+    "file-links"
   ]
 }

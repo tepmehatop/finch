@@ -360,6 +360,21 @@ export class Agents {
     // it, it gets no row of its own, unless it's pinned.
     const nested = new Set(collapsed ? [] : list.flatMap((a) => this.tree(all, a.address).map((s) => s.t.address)));
     list = list.filter((a) => (!this.projects && a.pinned) || !nested.has(a.address));
+    // PA-Advanced: the current session is the one whose terminal has the window's focus.
+    // With the keyboard elsewhere (a file tab, a panel, a search, back from another app),
+    // the session last marked stays marked while its project is the one shown, else the
+    // agent of the shown tab, so the project in front never loses its mark.
+    let currentAddr = null;
+    if (this.projects) {
+      const f = now_focus;
+      const hit = (x) => Boolean(f && (x.pane === f.pane || x.address === f.terminal || x.address === f.agent));
+      const direct = list.find(hit);
+      const viaKid = !direct && f && list.some((a) => this.tree(all, a.address).some((s) => s.t.address === f.terminal || s.t.address === f.agent));
+      const kept = this.lastCurrent && list.find((a) => a.address === this.lastCurrent && (!f?.space || a.space === f.space));
+      const ofTab = f?.tab ? list.find((a) => a.tab === f.tab) : null;
+      currentAddr = direct?.address ?? (viaKid ? null : (kept ?? ofTab)?.address ?? null);
+      if (currentAddr) this.lastCurrent = currentAddr;
+    }
     const tabCounts = new Map();
     for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const byPriority = !this.projects && sort.id === "priority";
@@ -454,7 +469,7 @@ export class Agents {
       }
       const when = this.since(a);
       // PA-Advanced: only the session that really has the window's focus is current.
-      const on = this.projects ? Boolean(now_focus && (a.pane === now_focus.pane || a.address === now_focus.terminal || a.address === now_focus.agent)) : a.focused;
+      const on = this.projects ? a.address === currentAddr : a.focused;
       const idle = a.status === "idle" && !on;
       const isPinned = a.pinned;
       const pin = div()
