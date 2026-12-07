@@ -128,6 +128,10 @@ pub struct HelloResult {
     pub keeps_running_after_logout: Option<bool>,
     /// Account for the administrator's loginctl enable-linger command.
     pub logout_linger_user: Option<String>,
+    /// Finch: the Finch package this core shipped in (`FINCH_PACKAGE` at build time, e.g.
+    /// `0.9.0-beta.3+1a2b3c4-closed`). The app restarts a core from an older package.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema, Clone)]

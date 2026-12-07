@@ -182,6 +182,16 @@
                       }
                     },
                     {
+                      "id": "longwork",
+                      "type": "block",
+                      "content": {
+                        "mod": "longwork",
+                        "props": {
+                          "role": "panel"
+                        }
+                      }
+                    },
+                    {
                       "id": "permissions",
                       "type": "block",
                       "content": {
@@ -323,6 +333,14 @@
       "id": "guard-watch",
       "content": {
         "mod": "guard"
+      },
+      "edge": "bottom",
+      "align": "end"
+    },
+    {
+      "id": "longwork-watch",
+      "content": {
+        "mod": "longwork"
       },
       "edge": "bottom",
       "align": "end"

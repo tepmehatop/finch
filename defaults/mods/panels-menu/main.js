@@ -13,6 +13,7 @@ export const MORE = [
   ["asks", "Questions", "frame/welcome/messages.svg"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg"],
   ["usage", "Tokens", "frame/palette/command.svg"],
+  ["longwork", "Long tasks", "frame/welcome/layers.svg"],
   ["permissions", "Permissions", "frame/welcome/layers.svg"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg"],
   ["mcp", "MCP", "frame/welcome/layers.svg"],
@@ -37,7 +38,7 @@ function find(node, id) {
 export function available(root = layout()) {
   const off = shared("finch.mods") ?? {};
   const closed = Boolean(finch()?.closed);
-  return MORE.filter(([id]) => off[id] !== false && !(closed && NETWORK.has(id)) && find(root, id));
+  return MORE.filter(([id]) => off[id] !== false && (id !== "longwork" || off.checklist === true || off.handover === true) && !(closed && NETWORK.has(id)) && find(root, id));
 }
 
 export default class PanelsMenu extends View {

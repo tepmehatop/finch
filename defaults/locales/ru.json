@@ -789,7 +789,36 @@
     "turned off": "выключена",
     "turned off (the project requires it)": "выключена (проект требует охрану)",
     "Later": "Позже",
-    "Send to the agent": "Отправить агенту"
+    "Send to the agent": "Отправить агенту",
+    "Worktree setup": "Подготовка worktree",
+    "A new worktree gets what git leaves behind in the main checkout (.env, local configs, .gigacode/; you tick which), and a command runs there first (installing dependencies). A project can name both in .finch/worktree.json.": "Новый worktree получает то, что git не переносит из основной папки проекта (.env, локальные конфиги, .gigacode/ — вы отмечаете, что именно), и сначала в нём выполняется команда (установка зависимостей). Проект может задать и то и другое в .finch/worktree.json.",
+    "Task checklist": "Чек-лист задачи",
+    "For a task of more than five steps GigaCode keeps its plan in .finch/checklist.md and ticks steps as it goes; after its context is compressed it reads the plan again. The tab shows how far it is (9/20); the steps are in More › Long tasks.": "Для задачи больше пяти шагов GigaCode ведёт план в .finch/checklist.md и отмечает шаги по ходу; после сжатия контекста перечитывает план. На вкладке виден прогресс (9/20), сами шаги — в «Ещё › Долгие задачи».",
+    "Session handover": "Передача сессии",
+    "When a session's context fills up, GigaCode writes what's done and what's left to .finch/handover/, and a new session goes on from that file in a new tab. The old session stays open.": "Когда контекст сессии заполняется, GigaCode записывает в .finch/handover/, что сделано и что осталось, и новая сессия продолжает с этого файла в новой вкладке. Старая сессия остаётся открытой.",
+    "Restart an old core after an update": "Перезапускать старое ядро после обновления",
+    "After Finch's files are replaced, the core that keeps the terminals is still the old one until it restarts. Finch restarts it at start: terminals and agents stay.": "После замены файлов Finch ядро, которое держит терминалы, остаётся старым до перезапуска. Finch перезапускает его при запуске; терминалы и агенты сохраняются.",
+    "Hand over at": "Передавать при",
+    "Tokens in the context at the last request. GigaCode compresses its context on its own when it gets close to the model's limit: hand over before that.": "Токенов в контексте при последнем запросе. Ближе к пределу модели GigaCode сам сжимает контекст — передавайте раньше.",
+    "Ask: a card offers it. Automatically: between the agent's turns, without asking.": "Спрашивать: предложит карточка. Автоматически: между ходами агента, без вопроса.",
+    "Ask": "Спрашивать",
+    "Automatically": "Автоматически",
+    "Finch couldn't write to the session.": "Finch не смог написать в сессию.",
+    "Hand over": "Передать",
+    "Long tasks": "Долгие задачи",
+    "Turn on Task checklist or Session handover in Settings › Mods.": "Включите «Чек-лист задачи» или «Передачу сессии» в «Настройки › Моды».",
+    "Focus a GigaCode session.": "Выберите сессию GigaCode.",
+    "No checklist yet. For a task of more than five steps GigaCode keeps one in .finch/checklist.md.": "Чек-листа пока нет. Для задачи больше пяти шагов GigaCode ведёт его в .finch/checklist.md.",
+    "Hand over to a new session": "Передать в новую сессию",
+    "A new session continues the work in a new tab. The old one stays open: close it when you're sure.": "Новая сессия продолжает работу в новой вкладке. Старая остаётся открытой — закройте её, когда убедитесь.",
+    "The handover file didn't appear.": "Файл передачи не появился.",
+    "Task checklist: steps done": "Чек-лист задачи: сделано шагов",
+    "e.g. npm ci (optional)": "например, npm ci (необязательно)",
+    "Copy from the main checkout": "Скопировать из основной папки проекта",
+    "· from .finch/worktree.json": "· из .finch/worktree.json",
+    "Git takes everything here: nothing it ignores to copy.": "Git переносит всё: игнорируемых файлов для копирования нет.",
+    "Then run in the new folder": "Затем выполнить в новой папке",
+    "Worktree created": "Worktree создан"
   },
   "patterns": [
     [
@@ -1263,6 +1292,46 @@
     [
       "The (.+) guard can't be given",
       "Охрану $1 не удаётся подключить"
+    ],
+    [
+      "GigaCode didn't write (.+) in 15 minutes\\.",
+      "GigaCode не записал $1 за 15 минут."
+    ],
+    [
+      "Context at the last request: (\\d+)K of (\\d+)K",
+      "Контекст при последнем запросе: $1 тыс. из $2 тыс."
+    ],
+    [
+      "Writing the handover: (.+)",
+      "Пишется передача: $1"
+    ],
+    [
+      "(.+): the context is almost full",
+      "$1: контекст почти заполнен"
+    ],
+    [
+      "(\\S+) tokens at the last request \\(limit (\\S+)\\)\\. Hand the work over to a new session: GigaCode writes what's done and what's left, and a new session goes on from there\\.",
+      "$1 токенов при последнем запросе (порог $2). Передайте работу новой сессии: GigaCode запишет, что сделано и что осталось, и новая сессия продолжит с этого места."
+    ],
+    [
+      "(.+): writing the handover",
+      "$1: пишется передача"
+    ],
+    [
+      "GigaCode is writing (.+)\\. A new session opens when it's done\\.",
+      "GigaCode пишет $1. Новая сессия откроется, когда он закончит."
+    ],
+    [
+      "(.+): handed over",
+      "$1: передано"
+    ],
+    [
+      "(.+): no handover",
+      "$1: передачи нет"
+    ],
+    [
+      "Not copied: (.+)",
+      "Не скопировано: $1"
     ]
   ]
 }

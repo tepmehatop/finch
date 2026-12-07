@@ -7,6 +7,12 @@ import { panes, props, run, home, shared } from "finch";
 // Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
 // on green, off grey, red without a guard it should have, error yellow).
 const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+// Finch: a task checklist's progress on a tab ("9/20"; the longwork mod keeps shared
+// "finch.checklist.counts" = { address: "9/20" }).
+function checklistCount(addresses) {
+  const all = shared("finch.checklist.counts") ?? {};
+  return addresses.map((a) => all[a]).find(Boolean) ?? null;
+}
 function guardShield(addresses) {
   const all = shared("finch.guard.shields") ?? {};
   return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
@@ -63,6 +69,7 @@ export default class TerminalsPane extends View {
       .when(Boolean(g?.icon), (el) =>
         el.child(g.tint ? svg(g.icon).size(16).flex_none().text_color("#d6d8db") : image(g.icon).w(15).h(15).flex_none()),
       )
+      .when(Boolean(checklistCount([p.terminal])), (el) => el.child(div().id(`tm-steps-${pane}`).flex_none().text_size(11).text_color("#8b8f95").tooltip("Task checklist: steps done").child(checklistCount([p.terminal]))))
       .when(Boolean(guardShield([p.terminal])), (el) => {
         const kind = guardShield([p.terminal]);
         return el.child(div().id(`tm-guard-${pane}`).flex_none().tooltip(shieldTip[kind]).child(svg("mods/guard/shield.svg").size(14).text_color(({ on: "#3fb950", red: "#f85149", error: "#d4a72c" })[kind] ?? "#8b8f95")));

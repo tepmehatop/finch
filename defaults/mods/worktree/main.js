@@ -3,7 +3,11 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile, knownAgents, gigacodeSessions, gigacodeCarry } from "finch";
+import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile, knownAgents, gigacodeSessions, gigacodeCarry, shared, setShared, notify } from "finch";
+import { candidates, copyArgs, parentOf, readConfig, withSetup } from "./prep.js";
+
+// Finch: Settings › Mods › Worktree setup (on unless turned off).
+const prepOn = () => (shared("finch.mods") ?? {})["worktree-setup"] !== false;
 
 // Finch: how the new worktree's first tab starts. With GigaCode CLI installed (and no command
 // given), a new GigaCode session by default, or an earlier session of the repository, carried
@@ -151,6 +155,12 @@ export default class Worktree extends View {
     this.inputFocused = true;
     this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
+    // Finch: what to copy from the main checkout, and the command to run first.
+    this.copies = [];
+    this.setup = "";
+    this.setupInput = InputState.new({ value: "", placeholder: "e.g. npm ci (optional)" });
+    this.setupInput.on("change", (_e, cx) => { this.setup = this.setupInput.value(); cx.notify(); });
+    this.setupInput.on("submit", (_e, cx) => this.go(cx));
     this.handle = cx.focus_handle();
     this.handle.focus(); // the root is mounted from the first frame: keep the keyboard here while loading
     if (props()?.action !== "remove") this.input.focus();
@@ -178,6 +188,7 @@ export default class Worktree extends View {
         }
         if (repo && this.opening) this.list = await checkouts(repo, this.on);
         if (repo && !this.opening && props().action !== "remove" && !this.on && !props().argv && !props().branch) await this.findSessions(repo);
+        if (repo && !this.opening && props().action !== "remove" && prepOn()) await this.findCopies(repo);
         this.repo = repo;
         cx.notify();
         // The list (and with it the filter input) only mounts once loading is
@@ -203,6 +214,49 @@ export default class Worktree extends View {
       for (const s of found) if (!seen.has(s.id)) { seen.add(s.id); this.sessions.push(s); }
     }
     this.sessions.sort((a, b) => b.modified - a.modified);
+  }
+
+  // Finch: what git leaves behind in the main checkout, ticked by the project's
+  // .finch/worktree.json, else by what was picked last time, else the usual settings files.
+  async findCopies(repo) {
+    try {
+      const config = readConfig(await readTextFile(`${repo.main}/.finch/worktree.json`, { on: this.on }));
+      const remembered = (shared("finch.worktree.prep") ?? {})[repo.main];
+      const listing = await git(repo.main, ["-c", "core.quotePath=false", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"], this.on, 30_000);
+      this.copies = candidates(listing.ok ? listing.out : "", config?.copy ?? remembered?.copy);
+      this.setup = config?.setup ?? remembered?.setup ?? "";
+      this.setupInput.set_value(this.setup);
+      this.fromProject = Boolean(config);
+    } catch { this.copies = []; }
+  }
+
+  // Copies the ticked items into the new checkout; what failed, in one line (or "").
+  async copyInto(path) {
+    const failed = [];
+    for (const c of (this.copies ?? []).filter((x) => x.on)) {
+      const parent = parentOf(path, c.path);
+      if (parent) await exec("mkdir", ["-p", parent], { on: this.on });
+      const r = await exec("cp", copyArgs(this.repo.main, path, c.path), { on: this.on, timeout: 300_000 });
+      if (r.code !== 0) failed.push(c.path);
+    }
+    const all = shared("finch.worktree.prep") ?? {};
+    setShared("finch.worktree.prep", { ...all, [this.repo.main]: { copy: (this.copies ?? []).filter((x) => x.on).map((x) => x.path), setup: String(this.setup ?? "").trim() } });
+    return failed.length ? `Not copied: ${failed.join(", ")}` : "";
+  }
+
+  prepare(t) {
+    const tick = (c, i) => h_flex().id(`wt-copy-${i}`).gap(6).items_center().px(6).py(2).rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { c.on = !c.on; cx.notify(); })
+      .child(div().size(12).flex_none().rounded(3).border(1).border_color(c.on ? t.accent : t.border).bg(c.on ? t.accent : t.background))
+      .child(div().truncate().text_size(12).text_color(c.on ? t.foreground : t.muted).child(c.path));
+    return v_flex().flex_none().gap(4)
+      .child(h_flex().gap(6).child(div().text_size(11.5).text_color(t.dim).child("Copy from the main checkout"))
+        .when(Boolean(this.fromProject), (el) => el.child(div().text_size(11).text_color(t.dim).child("· from .finch/worktree.json"))))
+      .child((this.copies ?? []).length
+        ? v_flex().id("wt-copies").max_h(96).overflow_y_scrollbar().rounded(6).border(1).border_color(t.border).p(3).children(this.copies.map(tick))
+        : div().text_size(12).text_color(t.dim).child("Git takes everything here: nothing it ignores to copy."))
+      .child(div().pt(4).text_size(11.5).text_color(t.dim).child("Then run in the new folder"))
+      .child(Input.new(this.setupInput).h(28).px(10).items_center().rounded(6).border(1).border_color(t.input).bg(t.background).text_color(t.foreground));
   }
 
   // The first tab's command and first message, by the choice under "Start with".
@@ -272,9 +326,14 @@ export default class Worktree extends View {
     const r = await git(this.repo.top, add, this.on, 600_000);
     if (!r.ok) return r.err || "git worktree add failed.";
     const p = props();
+    const note = prepOn() ? await this.copyInto(path) : "";
     const go = await this.launch(path);
+    // Finch: the setup command first, in the same tab, so its output is in view.
+    if (prepOn() && String(this.setup ?? "").trim()) go.argv = withSetup(go.argv, this.setup);
     // Leave spaces unnamed so they follow the checkout folder and nest under the repo.
     run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab ?? (go.argv && this.giga && this.start !== "terminal" ? this.giga.name : undefined), argv: go.argv, ...(go.task ? { task: go.task } : {}) });
+    // The worktree is made: a copy that failed is told, not a reason to stay open.
+    if (note) notify({ title: "Worktree created", body: note, level: "warning" });
     return "";
   }
 
@@ -451,6 +510,7 @@ export default class Worktree extends View {
         ),
       )
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.blocked).child(this.error)))
+      .when(!remove && !blocked && prepOn(), (el) => el.child(this.prepare(t)))
       .when(!remove && !blocked && Boolean(this.giga), (el) => el.child(this.startWith(t)))
       .when(remove || blocked || !this.giga, (el) => el.child(div().flex_1()))
       .child(

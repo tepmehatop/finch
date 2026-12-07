@@ -6,6 +6,7 @@ mod bench;
 mod commands;
 mod control;
 mod core_bin;
+mod core_refresh;
 mod edition;
 mod files;
 mod hc;
@@ -166,7 +167,8 @@ fn main() {
         None => Err(setup::Need::Install),
         Some(bin) => {
             core_bin::use_core(bin);
-            match hc::Core::connect() {
+            // Finch: a core left running by the previous package is restarted (terminals stay).
+            match hc::Core::connect().and_then(core_refresh::refresh) {
                 // One that can't serve this app gets the screen that fixes it.
                 Ok(core) => hc::check(&core.hello).map(|()| core).map_err(setup::Need::Fix),
                 Err(e) => {

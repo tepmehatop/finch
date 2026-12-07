@@ -91,13 +91,58 @@ pub fn sync_sessions_guide() {
     }
 }
 
+/// Finch: the task checklist (Settings › Mods › Task checklist, off unless turned on): GigaCode
+/// keeps a big task's plan in `.finch/checklist.md`, and Finch shows how far it is. Its own
+/// block in the same instructions files, between `finch:checklist` marks.
+const CHECKLIST_GUIDE: &str = include_str!("../defaults/agents/gigacode-checklist.md");
+const CHECKLIST_START: &str = "<!-- finch:checklist -->";
+const CHECKLIST_END: &str = "<!-- /finch:checklist -->";
+
+thread_local! {
+    static CHECKLIST: std::cell::RefCell<Option<bool>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Puts the checklist guide in (or takes it out) when its switch changed since the last call.
+pub fn sync_checklist_guide() {
+    let on = crate::mods::shared("finch.mods").and_then(|m| m.get("checklist").and_then(Value::as_bool)) == Some(true);
+    if CHECKLIST.with(|c| c.replace(Some(on))) == Some(on) {
+        return;
+    }
+    let want = if on { CHECKLIST_GUIDE } else { "" };
+    for path in instruction_files() {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let next = with_marked_block(&text, want, CHECKLIST_START, CHECKLIST_END);
+        if next != text
+            && let Err(err) = crate::persist::write_atomic(&path, next)
+        {
+            tracing::warn!("{}: {err}", path.display());
+        }
+    }
+}
+
+/// Every GigaCode's global instructions file (`~/.gigacode*/GIGACODE.md`).
+fn instruction_files() -> Vec<std::path::PathBuf> {
+    let Ok(dir) = std::fs::read_dir(crate::mods::home()) else { return Vec::new() };
+    dir.flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            (name == ".gigacode" || name.starts_with(".gigacode-")) && e.path().is_dir()
+        })
+        .map(|e| e.path().join("GIGACODE.md"))
+        .collect()
+}
+
 /// `text` with our block replaced by `block` (added at the end, or removed when empty).
 fn with_block(text: &str, block: &str) -> String {
-    let body = if block.trim().is_empty() { String::new() } else { format!("{START}\n{}\n{END}", block.trim()) };
-    if let (Some(a), Some(b)) = (text.find(START), text.find(END))
+    with_marked_block(text, block, START, END)
+}
+
+fn with_marked_block(text: &str, block: &str, start: &str, end: &str) -> String {
+    let body = if block.trim().is_empty() { String::new() } else { format!("{start}\n{}\n{end}", block.trim()) };
+    if let (Some(a), Some(b)) = (text.find(start), text.find(end))
         && b > a
     {
-        let out = format!("{}{}{}", &text[..a], body, &text[b + END.len()..]);
+        let out = format!("{}{}{}", &text[..a], body, &text[b + end.len()..]);
         let mut out = out.replace("\n\n\n", "\n\n");
         if body.is_empty() {
             out = out.trim_end().to_owned();
@@ -136,6 +181,15 @@ mod tests {
         // Off: only ours goes.
         assert_eq!(super::with_block(&again, ""), mine);
         assert_eq!(super::with_block("", "x"), "<!-- finch:sessions -->\nx\n<!-- /finch:sessions -->\n");
+    }
+
+    #[test]
+    fn the_checklist_block_lives_beside_the_sessions_one() {
+        let both = super::with_marked_block(&super::with_block("# Мои\n", "hc ls"), "чек-лист", super::CHECKLIST_START, super::CHECKLIST_END);
+        assert!(both.contains("<!-- finch:sessions -->") && both.contains("<!-- finch:checklist -->\nчек-лист\n<!-- /finch:checklist -->"));
+        let off = super::with_marked_block(&both, "", super::CHECKLIST_START, super::CHECKLIST_END);
+        assert!(!off.contains("finch:checklist") && off.contains("<!-- finch:sessions -->\nhc ls"));
+        assert!(super::CHECKLIST_GUIDE.contains(".finch/checklist.md"));
     }
 
     #[test]

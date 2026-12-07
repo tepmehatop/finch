@@ -6,6 +6,12 @@ import { spaces, panes, run, openOverlay, theme, window, shared, layout, setting
 // Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
 // on green, off grey, red without a guard it should have, error yellow).
 const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+// Finch: a task checklist's progress on a tab ("9/20"; the longwork mod keeps shared
+// "finch.checklist.counts" = { address: "9/20" }).
+function checklistCount(addresses) {
+  const all = shared("finch.checklist.counts") ?? {};
+  return addresses.map((a) => all[a]).find(Boolean) ?? null;
+}
 function guardShield(addresses) {
   const all = shared("finch.guard.shields") ?? {};
   return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
@@ -90,6 +96,7 @@ export const tabBarMethods = {
   tabItem(tab, space, ps, t) {
     const icon = this.tabIcon(tab, ps, t);
     const guard = guardShield(ps.filter((p) => p.tab === tab.id).map((p) => p.terminal));
+    const steps = checklistCount(ps.filter((p) => p.tab === tab.id).map((p) => p.terminal));
     const drag = this.tabDrag;
     return h_flex()
       .id(`tab-${tab.id}`)
@@ -128,6 +135,7 @@ export const tabBarMethods = {
           .tooltip(tab.name)
           .child(tab.zoomed ? `${tab.name} Z` : tab.name),
       )
+      .when(Boolean(steps), (el) => el.child(div().id(`steps-${tab.id}`).flex_none().text_size(10.5).text_color(t.dim ?? t.muted).tooltip("Task checklist: steps done").child(steps)))
       .when(Boolean(guard), (el) =>
         el.child(div().id(`guard-${tab.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))),
       )

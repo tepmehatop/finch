@@ -53,6 +53,12 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -
 
 echo "finch-package: Finch $version ($edition) for $target"
 
+# Finch: the same stamp in the app and its core: the app restarts a running core from another
+# package (an update keeps the old core running otherwise). An unclean tree gets the time too.
+stamp=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
+[[ -z $(git status --porcelain --untracked-files=no 2>/dev/null) ]] || stamp="$stamp.$(date +%s)"
+export FINCH_PACKAGE="$version+$stamp-$edition${FINCH_BETA:+-beta}"
+
 FINCH_EDITION="$edition" cargo build --release --locked ${triple:+--target "$triple"}
 (cd core && FINCH_EDITION="$edition" cargo build --release --locked -p finch-core ${triple:+--target "$triple"})
 hc_src="$core_bin/finch-core"

@@ -224,6 +224,7 @@ async fn hello(core: Ctx<'_>, p: HelloParams) -> Result<HelloResult, RpcError> {
         login_session: core.login_session,
         keeps_running_after_logout,
         logout_linger_user,
+        package: option_env!("FINCH_PACKAGE").filter(|p| !p.is_empty()).map(str::to_owned),
     })
 }
 

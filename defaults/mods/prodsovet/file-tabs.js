@@ -12,6 +12,12 @@ import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layo
 // Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
 // on green, off grey, red without a guard it should have, error yellow).
 const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+// Finch: a task checklist's progress on a tab ("9/20"; the longwork mod keeps shared
+// "finch.checklist.counts" = { address: "9/20" }).
+function checklistCount(addresses) {
+  const all = shared("finch.checklist.counts") ?? {};
+  return addresses.map((a) => all[a]).find(Boolean) ?? null;
+}
 function guardShield(addresses) {
   const all = shared("finch.guard.shields") ?? {};
   return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
@@ -24,6 +30,7 @@ const FINCH_PANELS = [
   ["asks", "Questions", "frame/welcome/messages.svg", "Вопросы"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg", "Граф Git"],
   ["usage", "Tokens", "frame/palette/command.svg", "Токены"],
+  ["longwork", "Long tasks", "frame/welcome/layers.svg", "Долгие задачи"],
   ["permissions", "Permissions", "frame/welcome/layers.svg", "Разрешения"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg", "Навыки"],
   ["mcp", "MCP", "frame/welcome/layers.svg", "MCP"],
@@ -33,7 +40,7 @@ const FINCH_PANELS = [
   ["issues", "Issues", "frame/welcome/messages.svg", "Задачи"],
 ];
 // GitHub and Issues don't exist in the closed edition.
-const finchPanel = (id) => (shared("finch.mods") ?? {})[id] !== false && !(finch()?.closed && (id === "github" || id === "issues")) && Boolean(find(layout(), id));
+const finchPanel = (id) => (shared("finch.mods") ?? {})[id] !== false && (id !== "longwork" || (shared("finch.mods") ?? {}).checklist === true || (shared("finch.mods") ?? {}).handover === true) && !(finch()?.closed && (id === "github" || id === "issues")) && Boolean(find(layout(), id));
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -114,6 +121,7 @@ export default class Tabs extends View {
       // Agency: the active tab has the one neutral selected fill.
       const deco = agency() && c.active;
       const guard = guardShield(tabPanes.map(p => p.terminal));
+      const steps = checklistCount(tabPanes.map(p => p.terminal));
       return h_flex().id(`tab-${c.id}`).h(metric("tabs.row")).px(10).gap(7).rounded(radius(7)).items_center().flex_none().text_size(fontSize("tabs.body"))
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
@@ -135,6 +143,7 @@ export default class Tabs extends View {
         })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(steps), el => el.child(div().id(`steps-${c.id}`).flex_none().text_size(10.5).text_color(t.dim).tooltip("Task checklist: steps done").child(steps)))
         .when(Boolean(guard), el => el.child(div().id(`guard-${c.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))))
         .when(status === "working", el => el.child(activitySpinner(googleActivityColor(source, byAddress), agency() ? accentOf(source?.program, t) : t.working)))
         .when(status === "blocked" || status === "done", el => el.child(div().size(6).rounded(radius(3)).bg(t[c.status])))

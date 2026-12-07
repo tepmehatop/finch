@@ -36,10 +36,16 @@ const EXTRAS = [
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
   { id: "retry", title: "Auto-retry", about: "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.", on: true },
+  { id: "worktree-setup", title: "Worktree setup", about: "A new worktree gets what git leaves behind in the main checkout (.env, local configs, .gigacode/; you tick which), and a command runs there first (installing dependencies). A project can name both in .finch/worktree.json.", on: true },
+  { id: "checklist", title: "Task checklist", about: "For a task of more than five steps GigaCode keeps its plan in .finch/checklist.md and ticks steps as it goes; after its context is compressed it reads the plan again. The tab shows how far it is (9/20); the steps are in More › Long tasks.", on: false },
+  { id: "handover", title: "Session handover", about: "When a session's context fills up, GigaCode writes what's done and what's left to .finch/handover/, and a new session goes on from that file in a new tab. The old session stays open.", on: false },
+  { id: "core-refresh", title: "Restart an old core after an update", about: "After Finch's files are replaced, the core that keeps the terminals is still the old one until it restarts. Finch restarts it at start: terminals and agents stay.", on: true },
   { id: "better-alerts", title: "System notifications", about: "A macOS or Linux notification when an agent needs you or finishes.", on: true },
   { id: "better-search", title: "Search everything", about: "One search for tabs, agents, spaces, files, commands and agent output.", on: true, open: "better-search", key: "⌥⌘P" },
   { id: "better-config", title: "Mod settings", about: "Every mod's own settings in one dialog.", on: true, open: "better-config", key: "⌥⌘," },
 ];
+// Finch: the context size that starts a handover (shared with mods/longwork), 20K to 1M.
+const handoverLimit = () => { const n = Math.round(Number(shared("finch.handover.limit"))); return Number.isFinite(n) && n >= 20000 ? Math.min(n, 1000000) : 80000; };
 // Finch: auto-retry's tries in a row (shared with mods/retry).
 const retries = () => Math.min(10, Math.max(1, Math.round(Number(shared("finch.retry.max") ?? 3)) || 3));
 const EXTRA_LAYOUTS = [
@@ -907,6 +913,15 @@ export default class Settings extends View {
         // Finch: when GigaCode writes to other sessions: when asked, or on its own.
         ...(x.id === "sessions-link" && isOn(x) ? [this.row(t, "When to write to other sessions", "When asked: only when you tell it to pass something on. On its own: it checks which projects are open nearby and, when the problem is in one of them (a broken reporter while writing tests), writes to that project's agent itself and tells you in one line. Messages between sessions show in each session's Feed.",
           this.choice(t, "st-sessions-mode", shared("finch.sessions.mode") ?? "manual", [["manual", "When asked"], ["auto", "On its own"]], (v, cx) => { setShared("finch.sessions.mode", v); cx.notify(); }))] : []),
+        // Finch: when to hand a session over, and whether to ask first (mods/longwork).
+        ...(x.id === "handover" && isOn(x) ? [
+          this.row(t, "Hand over at", "Tokens in the context at the last request. GigaCode compresses its context on its own when it gets close to the model's limit: hand over before that.",
+            this.stepper(t, "st-handover-limit", `${Math.round(handoverLimit() / 1000)}K`,
+              (_e, cx) => { setShared("finch.handover.limit", Math.max(20000, handoverLimit() - 10000)); cx.notify(); },
+              (_e, cx) => { setShared("finch.handover.limit", Math.min(1000000, handoverLimit() + 10000)); cx.notify(); })),
+          this.row(t, "How", "Ask: a card offers it. Automatically: between the agent's turns, without asking.",
+            this.choice(t, "st-handover-mode", shared("finch.handover.mode") === "auto" ? "auto" : "ask", [["ask", "Ask"], ["auto", "Automatically"]], (v, cx) => { setShared("finch.handover.mode", v); cx.notify(); })),
+        ] : []),
         // Finch: the permission window alone; the rules keep answering without it.
         ...(x.id === "permissions" && isOn(x) ? [this.row(t, "Permission window", "A window in the corner when GigaCode asks and no rule decides: once, always in this project, always everywhere, no. Off: answer in the terminal; the rules still work.",
           this.toggle(t, "st-perm-card", shared("finch.permissions.card") !== false, (_e, cx) => { setShared("finch.permissions.card", shared("finch.permissions.card") === false); cx.notify(); }))] : []),

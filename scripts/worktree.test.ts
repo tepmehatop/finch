@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as prep from "../defaults/mods/worktree/prep.js";
 
 const source = (await readFile(new URL("../defaults/mods/worktree/main.js", import.meta.url), "utf8"))
   .replace(/^import .*;\n/gm, "").replace("export default class Worktree", "class Worktree");
@@ -51,6 +52,8 @@ function harness(focusedMachine: string | null = null, raw: string | null = null
       executions.push({ command, args, ...options });
       return { code: 0, stdout: "", stderr: "" };
     },
+    shared: () => undefined, setShared: () => null, notify: () => "",
+    candidates: prep.candidates, copyArgs: prep.copyArgs, parentOf: prep.parentOf, readConfig: prep.readConfig, withSetup: prep.withSetup,
     ...overrides,
   };
   const { Worktree, root } = new Function(...Object.keys(globals), `${source}; return { Worktree, root };`)(...Object.values(globals));

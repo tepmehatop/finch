@@ -5,6 +5,12 @@ import { spaces, panes, run, openOverlay, theme, window, shared, layout, setting
 // Finch: the project guard's shield on a tab (the guard mod keeps shared "finch.guard.shields":
 // on green, off grey, red without a guard it should have, error yellow).
 const SHIELD_RANK = { red: 4, error: 3, off: 2, on: 1 };
+// Finch: a task checklist's progress on a tab ("9/20"; the longwork mod keeps shared
+// "finch.checklist.counts" = { address: "9/20" }).
+function checklistCount(addresses) {
+  const all = shared("finch.checklist.counts") ?? {};
+  return addresses.map((a) => all[a]).find(Boolean) ?? null;
+}
 function guardShield(addresses) {
   const all = shared("finch.guard.shields") ?? {};
   return addresses.map((a) => all[a]).filter(Boolean).sort((a, b) => (SHIELD_RANK[b] ?? 0) - (SHIELD_RANK[a] ?? 0))[0] ?? null;
@@ -46,6 +52,7 @@ const MORE = [
   ["asks", "Questions", "frame/welcome/messages.svg"],
   ["git-graph", "Git graph", "mods/workspace-chrome/branch.svg"],
   ["usage", "Tokens", "frame/palette/command.svg"],
+  ["longwork", "Long tasks", "frame/welcome/layers.svg"],
   ["permissions", "Permissions", "frame/welcome/layers.svg"],
   ["skillsgate", "Skills", "frame/welcome/layers.svg"],
   ["mcp", "MCP", "frame/welcome/layers.svg"],
@@ -136,6 +143,7 @@ export default class Tabs extends View {
       const program = lead?.program;
       const name = label(c, lead);
       const guard = guardShield(panes().filter(p => p.tab === c.id).map(p => p.terminal));
+      const steps = checklistCount(panes().filter(p => p.tab === c.id).map(p => p.terminal));
       return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
@@ -150,6 +158,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(steps), el => el.child(div().id(`steps-${c.id}`).flex_none().text_size(10.5).text_color(t.dim).tooltip("Task checklist: steps done").child(steps)))
         .when(Boolean(guard), el => el.child(div().id(`guard-${c.id}`).flex_none().tooltip(shieldTip[guard]).child(svg("mods/guard/shield.svg").size(12).text_color(shieldColor(guard, t)))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         // Finch: a tab whose agent needs you or finished unseen (Settings › Alerts): its dot pulses while it waits.
@@ -165,7 +174,7 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     // Finch: Settings > Mods turns the shipped extras on and off; on unless turned off.
-    const extra = (id) => (shared("finch.mods") ?? {})[id] !== false && !(finch()?.closed && NETWORK.has(id)) && Boolean(find(root, id));
+    const extra = (id) => (shared("finch.mods") ?? {})[id] !== false && (id !== "longwork" || (shared("finch.mods") ?? {}).checklist === true || (shared("finch.mods") ?? {}).handover === true) && !(finch()?.closed && NETWORK.has(id)) && Boolean(find(root, id));
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
