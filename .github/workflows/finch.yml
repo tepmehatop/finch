@@ -18,6 +18,10 @@ on:
         default: all
         type: choice
         options: [all, macos, linux]
+      beta:
+        description: "Beta build (FINCH_BETA=1: plus the PA-Advanced Beta layout, archive *-beta-*)"
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -108,6 +112,7 @@ jobs:
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          FINCH_BETA: ${{ inputs.beta && '1' || '' }}
         run: |
           for edition in ${{ matrix.editions }}; do
             scripts/finch-package "$edition" "${{ matrix.triple }}"
