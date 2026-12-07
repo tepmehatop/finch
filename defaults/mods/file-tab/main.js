@@ -5,11 +5,38 @@ import { appearance, fontSize, metric, radius, L, style } from "./appearance.js"
 // Opened by find and my-files: run("tab.new", { name, mod: "file-tab", props: { file, on } }).
 // Edit and Cmd+S to save; double-click the name to rename the file; "Открыть в" sends it to Obsidian or VS Code.
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, InputState, Input, TextView, set_theme } from "gpui-base";
-import { props, exec, appHome, watchFolder, readTextFile, writeTextFile, theme, settings, focused, spaces, panes, run, notify, shared, setShared, nextCommand } from "finch";
+import { v_flex, h_flex, Editor, EditorState, InputState, Input, TextView, Textarea, TextareaState, ScrollHandle, set_theme } from "gpui-base";
+import { props, exec, appHome, watchFolder, readTextFile, writeTextFile, theme, settings, focused, spaces, panes, run, notify, shared, setShared, nextCommand, saveClipboardImage } from "finch";
 
 import { operation, isLocked, activeDocuments, workspace, fileGlyph, basename, parent, samePath, native, isWindowsPath, tilde, onMac, openExternal, shortcut } from "./filesystem.js";
 import { MdPreview } from "./md-preview.js";
+import { TOOLS, addColumn, addRow, blockAt, blocks, continueList, format, formatTable, imageMarkdown, itemBody, outline, toggleTask, words } from "./md-edit.js";
+
+// Finch: the Markdown editor's modes, and its switch in Settings › Mods (on unless turned off).
+const MD_MODES = [["code", "Code", "Код"], ["split", "Side by side", "Рядом"], ["preview", "Preview", "Превью"]];
+const TIPS_RU = {
+  bold: "Жирный (⌘B)", italic: "Курсив (⌘I)", strike: "Зачёркнутый (⌘⇧X)", code: "Код в строке (⌘E)",
+  h1: "Заголовок 1 (⌘1)", h2: "Заголовок 2 (⌘2)", h3: "Заголовок 3 (⌘3)", ul: "Маркированный список", ol: "Нумерованный список",
+  task: "Чек-лист", quote: "Цитата", outdent: "Уменьшить отступ (⌘[)", indent: "Увеличить отступ (⌘])",
+  link: "Ссылка (⌘K)", block: "Блок кода", table: "Таблица", rule: "Разделитель",
+};
+const mdEditorOn = () => (shared("finch.mods") ?? {})["md-editor"] !== false;
+const isMd = (ext) => ext === "md" || ext === "markdown";
+// The smallest change that turns `a` into `b`: { start, end (in a), text }.
+function diffRange(a, b) {
+  let s = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  let ea = a.length, eb = b.length;
+  while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
+  return { start: s, end: ea, text: b.slice(s, eb) };
+}
+// Puts `next` into a text state as one edit (undo keeps working) and the cursor at `at`.
+function putText(state, next, at) {
+  const d = diffRange(state.value(), next);
+  state.set_selected_range({ start: d.start, end: d.end });
+  state.replace(d.text);
+  if (at) state.set_selected_range(at);
+}
 
 const LANG = { ts: "js", tsx: "js", mjs: "js", cjs: "js", jsx: "js", js: "js", json: "json", jsonc: "json", md: "markdown", markdown: "markdown", py: "python", sh: "bash", zsh: "bash", yml: "yaml", yaml: "yaml", toml: "yaml", html: "html", css: "css", rs: "rust", go: "go", vue: "html", svelte: "html" };
 const base = (p) => isWindowsPath(p) ? basename(p) : p.split("/").pop();
@@ -70,6 +97,12 @@ export default class FileTab extends View {
     workspace(this.space);
     this.h = cx.focus_handle();
     this.code = null; this.original = null; this.preview = Boolean(pr.preview); this.renaming = null; this.openMenu = Boolean(pr.menu);
+    // Finch: the Markdown editor (code, side by side, or a preview edited block by block).
+    const mode = shared("finch.md.mode");
+    this.mode = pr.preview ? "preview" : MD_MODES.some(([m]) => m === mode) ? mode : "preview";
+    this.mdScroll = ScrollHandle.new();
+    this.mdEdit = null; // the block being edited in the preview: { index, start, end, state, prev }
+    this.codePrev = { prev: null };
     this.ext = (this.file?.includes(".") ? this.file.split(".").pop() : "txt").toLowerCase();
     this.register();
     if (!this.tab) this.retryTab(cx);
@@ -80,6 +113,11 @@ export default class FileTab extends View {
         const c = await nextCommand();
         const name = c?.name ?? c?.command ?? c;
         if (name === "save") await this.save(cx);
+        else if (isMd(this.ext) && this.focusedHere() && (TOOLS.some(([id]) => id === name) || name === "indent" || name === "outdent")) this.applyFormat(name);
+        else if (isMd(this.ext) && this.focusedHere() && /^md-(code|split|preview|outline)$/.test(name)) {
+          if (name === "md-outline") setShared("finch.md.outline", !shared("finch.md.outline"));
+          else this.setMode(name.slice(3), cx);
+        }
         else if (name === "focus") this.h.focus();
         cx.notify();
       }
@@ -190,7 +228,7 @@ export default class FileTab extends View {
     const current = () => this.disk === disk && !this.closed && !this.removed && this.file === file;
     const reload = async cx => {
       if (!current()) return;
-      if (this.dirty() || this.saving) { disk.missed = true; return; }
+      if (this.dirty() || this.saving || this.mdEdit) { disk.missed = true; return; }
       const editor = this.code, original = this.original;
       const text = await readTextFile(file, { on: this.on }).catch(() => null);
       if (!current()) return;
@@ -243,7 +281,9 @@ export default class FileTab extends View {
   makeEditor(value) {
     const options = this.editorOptions();
     const editor = EditorState.new({ ...options, value });
-    editor.on("change", (_e, cx) => { this.snapshot(); cx.notify(); });
+    const holder = this.codePrev = { prev: value };
+    editor.on("change", (_e, cx) => { if (isMd(this.ext) && mdEditorOn()) this.smartEnter(editor, holder); this.snapshot(); cx.notify(); });
+    if (isMd(this.ext)) editor.on("paste_other", (_e, cx) => cx.spawn(async (cx) => { this.pasteImage(editor); cx.notify(); }));
     this.editorStyle = JSON.stringify(options);
     return editor;
   }
@@ -340,6 +380,237 @@ export default class FileTab extends View {
     }
   }
 
+  // ── Finch: the Markdown editor ──
+
+  // Whether this copy's pane has the keyboard (keys reach every shown copy).
+  focusedHere() {
+    return panes().some((p) => p.tab === this.tab && p.mod === "file-tab" && p.focused) || focused()?.tab === this.tab;
+  }
+
+  // The text state the toolbar acts on: the block being edited, else the source.
+  target() { return this.mdEdit?.state ?? this.code; }
+
+  applyFormat(id) {
+    const state = this.target();
+    if (!state || !this.editable) return;
+    if (this.mode === "preview" && !this.mdEdit) { this.mode = "split"; }
+    const r = format(state.value(), state.selected_range(), id);
+    putText(state, r.value, r.sel);
+    state.focus();
+  }
+
+  // Enter in a list: the next item gets its marker; Enter on an empty item ends the list.
+  smartEnter(state, holder) {
+    const now = state.value();
+    if (holder.busy) { holder.prev = now; return; }
+    const r = state.selected_range();
+    const c = holder.prev == null ? null : continueList(holder.prev, now, r.end);
+    holder.prev = now;
+    if (!c) return;
+    holder.busy = true;
+    try { putText(state, c.value, { start: c.cursor, end: c.cursor }); } finally { holder.busy = false; holder.prev = state.value(); }
+  }
+
+  // An image pasted: saved in assets/ next to the document, its Markdown put at the cursor.
+  pasteImage(state) {
+    if (this.on || !this.file) return;
+    const dir = this.file.slice(0, this.file.lastIndexOf("/"));
+    const saved = saveClipboardImage(`${dir}/assets`);
+    if (!saved) return;
+    if (saved.error) { notify({ title: L("Image not pasted", "Картинка не вставлена"), body: saved.error, level: "warning" }); return; }
+    state.replace(imageMarkdown(`assets/${saved.name}`));
+  }
+
+  setMode(mode, cx) {
+    if (this.mdEdit) this.finishEdit();
+    this.mode = mode;
+    setShared("finch.md.mode", mode);
+    cx.notify();
+  }
+
+  // Click on a block in the preview: its source opens in place.
+  startEdit(index, cx) {
+    if (!this.editable || !this.code) return;
+    if (this.mdEdit) this.finishEdit();
+    const b = blocks(this.code.value())[index];
+    if (!b) return;
+    const state = TextareaState.new({ value: b.src });
+    state.set_auto_grow(1, 60);
+    state.set_soft_wrap(true);
+    const edit = { index, start: b.start, end: b.end, kind: b.kind, state, prev: b.src };
+    state.on("change", (_e, cx) => { this.smartEnter(state, edit); cx.notify(); });
+    state.on("paste_other", (_e, cx) => cx.spawn(async (cx) => { this.pasteImage(state); cx.notify(); }));
+    this.mdEdit = edit;
+    state.focus();
+    cx.notify();
+  }
+
+  // The edited block goes back into the document (one undo step in the source).
+  finishEdit() {
+    const e = this.mdEdit;
+    if (!e) return;
+    this.mdEdit = null;
+    const src = e.state.value();
+    const text = this.code.value();
+    if (text.slice(e.start, e.end) !== src) {
+      this.code.set_selected_range({ start: e.start, end: e.end });
+      this.code.replace(src);
+      this.snapshot();
+    }
+    e.state.release();
+  }
+
+  // Tables, while one is edited: line it up, add a row or a column.
+  tableAction(fn) {
+    const e = this.mdEdit;
+    if (!e) return;
+    e.state.set_value(fn(e.state.value()));
+    e.state.focus();
+  }
+
+  toggleBox(b, cx) {
+    if (!this.editable || b.box == null) return;
+    if (this.mdEdit) this.finishEdit();
+    const text = this.code.value();
+    const next = toggleTask(text, b.box);
+    if (next === text) return;
+    this.code.set_selected_range({ start: b.box + 1, end: b.box + 2 });
+    this.code.replace(next[b.box + 1]);
+    this.snapshot();
+    cx.notify();
+  }
+
+  // The outline: jump to a heading in the source and the preview.
+  jump(h, cx) {
+    if (this.mdEdit) this.finishEdit();
+    this.mdScroll.scroll_to_item(h.block);
+    if (this.mode !== "preview") { this.code.set_selected_range({ start: h.start, end: h.start }); this.code.focus(); }
+    cx.notify();
+  }
+
+  // One block of the preview: a box to tick, or Markdown (with pictures on macOS).
+  blockView(b, i, cx) {
+    const t = theme();
+    const fs = fontSize("fileTab.body");
+    let body;
+    if (b.kind === "item") {
+      const marker = b.task
+        ? div().id(`md-box-${i}`).flex_none().mt(3).size(15).rounded(radius(4)).border_1().cursor_pointer()
+            .border_color(b.done ? t.accent : t.input).bg(b.done ? t.accent : t.background)
+            .flex().items_center().justify_center().text_size(11).text_color(t.accent_foreground ?? t.background)
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); this.toggleBox(b, cx); })
+            .child(b.done ? "✓" : "")
+        : div().flex_none().w(16).text_color(t.dim).child(b.ordered ? (b.src.trim().match(/^\d+[.)]/)?.[0] ?? "•") : "•");
+      body = h_flex().gap(8).items_start().pl(b.indent * 8)
+        .child(marker)
+        .child(div().flex_1().min_w(0).when(b.task && b.done, (el) => el.text_color(t.dim)).child(this.markdownView(itemBody(b), `b${i}`, cx)));
+    } else {
+      body = this.markdownView(b.src, `b${i}`, cx);
+    }
+    const editable = this.editable && !this.removed;
+    return div().id(`md-block-${i}`).w_full().px(8).py(3).rounded(radius(6)).text_size(fs)
+      .when(editable, (el) => el.cursor_text().hover((s) => s.bg(t.hover))
+        .on_click((e, cx) => {
+          if (this.mode === "split") { this.code.set_selected_range({ start: b.start, end: b.start }); this.code.focus(); cx.notify(); return; }
+          this.startEdit(i, cx);
+        }))
+      .child(body);
+  }
+
+  // The block being edited: its source in place, with table helpers for a table.
+  editView(cx) {
+    const t = theme();
+    const e = this.mdEdit;
+    const code = e.kind === "code" || e.kind === "table" || e.kind === "front";
+    const btn = (id, label, fn) => div().id(id).px(8).py(2).rounded(radius(5)).text_size(fontSize("fileTab.meta")).cursor_pointer()
+      .border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { fn(); cx.notify(); }).child(label);
+    return v_flex().id(`md-edit-${e.index}`).w_full().gap(4).px(6).py(6).rounded(radius(6)).border_1().border_color(t.accent).bg(t.background)
+      .child(Textarea.new(e.state).w_full().text_size(fontSize("fileTab.body"))
+        .when(code, (el) => el.font_family(appearance().fonts.editor)))
+      .child(h_flex().gap(6).items_center()
+        .when(e.kind === "table", (el) => el
+          .child(btn("md-t-fmt", L("Line up", "Выровнять"), () => this.tableAction(formatTable)))
+          .child(btn("md-t-row", L("+ Row", "+ Строка"), () => this.tableAction(addRow)))
+          .child(btn("md-t-col", L("+ Column", "+ Столбец"), () => this.tableAction(addColumn))))
+        .child(div().flex_1())
+        .child(div().text_size(fontSize("fileTab.hint")).text_color(t.dim).child(L("Esc or a click outside: done", "Esc или клик мимо — готово")))
+        .child(btn("md-done", L("Done", "Готово"), () => this.finishEdit())));
+  }
+
+  // The preview: blocks (each a direct child, so the outline can scroll to it).
+  previewView(cx) {
+    const t = theme();
+    const list = blocks(this.code.value());
+    return div().id("ft-md").flex_1().min_w(0).min_h(0).overflow_y_scrollbar().track_scroll(this.mdScroll).px(20).py(14)
+      .on_mouse_down("left", (_e, cx) => { if (this.mdEdit) { this.finishEdit(); cx.notify(); } })
+      .children(list.map((b, i) => (this.mdEdit?.index === i
+        ? div().id(`md-slot-${i}`).w_full().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(this.editView(cx))
+        : this.blockView(b, i, cx))))
+      .when(list.length === 0 && this.editable, (el) => el.child(div().id("md-empty").p(10).text_color(t.dim).cursor_text()
+        .on_click((_e, cx) => { this.code.set_value("\n"); this.startEdit(0, cx); })
+        .child(L("Empty. Click to write, or switch to Code.", "Пусто. Щёлкните, чтобы писать, или переключитесь на «Код»."))));
+  }
+
+  toolbar(t) {
+    return h_flex().id("md-toolbar").flex_none().h(32).px(8).gap(1).items_center().border_b(1).border_color(t.border).bg(t.background).overflow_x_scroll()
+      .children(TOOLS.map(([id, label, tip]) => id === "|"
+        ? div().flex_none().w(1).h(16).mx(4).bg(t.border)
+        : div().id(`md-${id}`).flex_none().px(7).h(24).flex().items_center().rounded(radius(5)).text_size(12).font_weight(appearance().weights.semibold)
+            .text_color(t.muted).cursor_pointer().tooltip(L(tip, TIPS_RU[id] ?? tip)).hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { this.applyFormat(id); cx.notify(); })
+            .child(label)))
+      .child(div().flex_1())
+      .child(div().id("md-outline-btn").flex_none().px(8).h(24).flex().items_center().rounded(radius(5)).text_size(12).cursor_pointer()
+        .text_color(shared("finch.md.outline") ? t.foreground : t.muted).when(Boolean(shared("finch.md.outline")), (el) => el.bg(t.selected))
+        .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { setShared("finch.md.outline", !shared("finch.md.outline")); cx.notify(); })
+        .child(L("Outline", "Оглавление")));
+  }
+
+  outlineView(t) {
+    const list = outline(blocks(this.code.value()));
+    return v_flex().id("md-outline").flex_none().w(200).h_full().overflow_y_scrollbar().border_r(1).border_color(t.border).bg(t.chrome).py(8).px(6).gap(1)
+      .child(div().px(6).pb(4).text_size(fontSize("fileTab.meta")).text_color(t.dim).child(L("Outline", "Оглавление")))
+      .when(list.length === 0, (el) => el.child(div().px(6).text_size(fontSize("fileTab.meta")).text_color(t.dim).child(L("No headings", "Нет заголовков"))))
+      .children(list.map((h, i) => div().id(`md-h-${i}`).pl(6 + (h.level - 1) * 12).pr(6).py(3).rounded(radius(5)).truncate().cursor_pointer()
+        .text_size(fontSize("fileTab.meta")).text_color(h.level === 1 ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => this.jump(h, cx)).child(h.title)));
+  }
+
+  // The body of a Markdown file in the editor.
+  markdownBody(cx) {
+    const t = theme();
+    const editor = div().id("ft-editor").flex_1().min_w(0).min_h(0).px(6)
+      .on_mouse_down("left", (_e, cx) => this.applySelection(cx, true))
+      .on_modifiers_changed((e, cx) => { if (e.modifiers?.shift) this.applySelection(cx, true); })
+      .child(Editor.new(this.code).size_full());
+    const main = this.mode === "code" ? editor
+      : this.mode === "split" ? h_flex().flex_1().min_w(0).min_h(0).child(editor).child(div().w(1).h_full().bg(t.border)).child(this.previewView(cx))
+      : this.previewView(cx);
+    const text = this.code.value();
+    return v_flex().flex_1().min_h(0)
+      .when(this.editable && !this.removed, (el) => el.child(this.toolbar(t)))
+      .child(h_flex().flex_1().min_h(0)
+        .when(Boolean(shared("finch.md.outline")), (el) => el.child(this.outlineView(t)))
+        .child(main))
+      .child(h_flex().flex_none().h(22).px(12).gap(12).items_center().border_t(1).border_color(t.border).bg(t.chrome)
+        .text_size(fontSize("fileTab.hint")).text_color(t.dim)
+        .child(L(`${words(text)} words`, `${words(text)} слов`))
+        .child(div().flex_1())
+        .child(this.mode === "preview" && this.editable ? L("Click a block to edit it · ☐ ticks", "Щелчок по блоку — правка · ☐ отмечается") : L(`${shortcut("⌘B ⌘I ⌘K", "Ctrl+B Ctrl+I Ctrl+K")} · Enter continues a list`, `${shortcut("⌘B ⌘I ⌘K", "Ctrl+B Ctrl+I Ctrl+K")} · Enter продолжает список`)));
+  }
+
+  // One piece of Markdown: with pictures on macOS, as text elsewhere.
+  markdownView(text, key, cx) {
+    if (!onMac(this.on) || isWindowsPath(this.file)) return TextView.markdown(`ft-md-${key}`, text);
+    const dir = this.file.slice(0, this.file.lastIndexOf("/")) || "/";
+    if (!this.mdp || this.mdp.dir !== dir) this.mdp = new MdPreview(dir, this.on);
+    return this.mdp.render(text, cx, key);
+  }
+
   // Markdown preview. On macOS the pictures are drawn too (relative paths, ~/, file://, https://).
   markdownPreview(cx) {
     const text = this.code.value();
@@ -367,6 +638,7 @@ export default class FileTab extends View {
 
     return v_flex().id("file-tab").relative().track_focus(this.h).size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(fontSize("fileTab.body"))
       .on_key_down((e, cx) => {
+        if (e.key === "escape" && this.mdEdit) { this.finishEdit(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key === "escape" && this.openMenu) { this.openMenu = false; cx.stop_propagation(); cx.notify(); return; }
         if (e.key === "escape" && this.renaming) { this.renaming.release(); this.renaming = null; cx.stop_propagation(); cx.notify(); }
       })
@@ -380,7 +652,8 @@ export default class FileTab extends View {
               .child((this.dirty() ? "● " : "") + (this.file ? base(this.file) : "")))
         .child(div().flex_1().min_w(0).truncate().text_size(fontSize("fileTab.meta")).text_color(t.dim).child((this.on ? `${this.on}:` : "") + dir))
         .when(Boolean(this.saveError), (el) => el.child(div().text_size(fontSize("fileTab.meta")).text_color(t.blocked).child(this.saveError)))
-        .when(md && Boolean(this.code), (el) => el
+        .when(md && Boolean(this.code) && mdEditorOn(), (el) => el.children(MD_MODES.map(([m, en, ru]) => btn(`ft-mode-${m}`, L(en, ru), (_e, cx) => this.setMode(m, cx), this.mode === m))))
+        .when(md && Boolean(this.code) && !mdEditorOn(), (el) => el
           .child(btn("ft-edit", L("Text", "Текст"), (_e, cx) => { this.preview = false; cx.notify(); }, !this.preview))
           .child(btn("ft-prev", L("Preview", "Превью"), (_e, cx) => { this.preview = true; cx.notify(); }, this.preview)))
         .when(Boolean(this.code) && this.editable && !this.removed, (el) => el.child(btn("ft-save", this.saving ? L("Saving…", "Сохраняю…") : this.dirty() ? L(`Save ${shortcut("⌘S", "Ctrl+S")}`, `Сохранить ${shortcut("⌘S", "Ctrl+S")}`) : L("Saved", "Сохранено"), (_e, cx) => this.save(cx), this.dirty())))
@@ -388,7 +661,7 @@ export default class FileTab extends View {
         .when(!this.on, (el) => el.child(btn("ft-open", L("Open in ▾", "Открыть в ▾"), (_e, cx) => { this.openMenu = !this.openMenu; cx.notify(); }, this.openMenu))))
       .when(Boolean(this.removed), el => el.child(div().px(14).py(8).text_color(t.blocked).child(L("The file was moved to the Trash. The tab keeps its contents for viewing.", "Файл перемещён в корзину. Содержимое вкладки сохранено для просмотра."))))
       .child(this.code
-        ? (this.preview
+        ? (md && mdEditorOn() ? this.markdownBody(cx) : this.preview
           ? div().id("ft-md").flex_1().min_h(0).overflow_y_scrollbar().px(28).py(18).child(this.markdownPreview(cx))
           : div().id("ft-editor").flex_1().min_h(0).px(6)
               .on_mouse_down("left", (_e, cx) => this.applySelection(cx, true))

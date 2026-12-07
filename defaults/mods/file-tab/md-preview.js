@@ -91,11 +91,11 @@ export class MdPreview {
   }
 
   // A column of text and picture blocks.
-  render(text, cx) {
+  render(text, cx, key = "") {
     const t = theme();
     const col = v_flex().gap(14).w_full();
     parseBlocks(text).forEach((b, i) => {
-      if (b.type === "text") { col.child(TextView.markdown(`ft-md-${i}`, b.value)); return; }
+      if (b.type === "text") { col.child(TextView.markdown(`ft-md-${key}${i}`, b.value)); return; }
       const isVideo = b.kind === "video";
       const source = isVideo ? (b.poster || b.src) : b.src;
       const frame = isVideo && !b.poster;
@@ -113,7 +113,7 @@ export class MdPreview {
           .child(`${isVideo ? "▶ видео" : "картинка"}: ${b.alt || b.src} (${msg})`);
       }
       const box = v_flex().gap(6).w_full().child(el);
-      if (b.caption) box.child(div().text_size(fontSize("fileTab.meta")).text_color(t.dim).child(TextView.markdown(`ft-md-cap-${i}`, b.caption)));
+      if (b.caption) box.child(div().text_size(fontSize("fileTab.meta")).text_color(t.dim).child(TextView.markdown(`ft-md-cap-${key}${i}`, b.caption)));
       col.child(box);
     });
     return col;

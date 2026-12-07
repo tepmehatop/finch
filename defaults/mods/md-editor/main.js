@@ -7,7 +7,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar } from "gpui-base";
-import { theme, props, readTextFile, writeTextFile, pickFiles, settings, notify, nextCommand, checking, run } from "finch";
+import { theme, props, readTextFile, writeTextFile, pickFiles, settings, notify, nextCommand, checking, run, panes } from "finch";
 
 // [id, label shown, what it does to the selection]
 const WRAP = { bold: ["**", "**"], italic: ["*", "*"], strike: ["~~", "~~"], code: ["`", "`"] };
@@ -89,12 +89,15 @@ export default class MdEditor extends View {
     }
   }
 
+  // Finch: a picked file opens in the Markdown editor of the file tab (the one every layout
+  // uses); this tab closes.
   open(cx) {
     cx.spawn(async (cx) => {
       const files = await pickFiles({ prompt: "Open" }).catch(() => null);
       if (!files?.length) return;
-      this.file = files[0];
-      this.load(cx);
+      const own = panes().find((p) => p.mod === "md-editor" && p.focused)?.tab;
+      run("tab.new", { mod: "file-tab", name: files[0].split("/").pop(), props: { file: files[0] } });
+      if (own) run("tab.close", { id: own, confirmed: true });
     });
   }
 

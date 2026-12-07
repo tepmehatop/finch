@@ -590,6 +590,9 @@ export function gigacodeCarry(id: string, folder: string): Promise<string>;
  *  image, or `file` (a dropped image). null when the clipboard holds no image. `path` is the
  *  project file to give the agent, `preview` an app-relative copy for `image()`. */
 export function keepScreenshot(folder: string, file?: string): { path: string; preview: string } | { error: string } | null;
+/** Finch: saves the clipboard's image into `dir` (made if missing) as `image-<time>.png|jpg`, for
+ *  the Markdown editor. null when the clipboard holds no image. */
+export function saveClipboardImage(dir: string): { path: string; name: string } | { error: string } | null;
 /** Finch (beta): a YAML file read as data (`~/` is the home folder). Throws with the line on a syntax error. */
 export function readYaml(path: string): unknown;
 

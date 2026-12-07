@@ -36,6 +36,7 @@ const EXTRAS = [
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
   { id: "retry", title: "Auto-retry", about: "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.", on: true },
+  { id: "md-editor", title: "Markdown editor", about: "A .md file opens in an editor: code with a toolbar and shortcuts, code and preview side by side, or a preview you edit block by block (a click opens a block's source in place; task boxes tick). Enter continues a list; an outline of the headings; tables lined up; a pasted image goes to assets/ next to the file.", on: true },
   { id: "worktree-setup", title: "Worktree setup", about: "A new worktree gets what git leaves behind in the main checkout (.env, local configs, .gigacode/; you tick which), and a command runs there first (installing dependencies). A project can name both in .finch/worktree.json.", on: true },
   { id: "checklist", title: "Task checklist", about: "For a task of more than five steps GigaCode keeps its plan in .finch/checklist.md and ticks steps as it goes; after its context is compressed it reads the plan again. The tab shows how far it is (9/20); the steps are in More › Long tasks.", on: false },
   { id: "handover", title: "Session handover", about: "When a session's context fills up, GigaCode writes what's done and what's left to .finch/handover/, and a new session goes on from that file in a new tab. The old session stays open.", on: false },
@@ -913,6 +914,9 @@ export default class Settings extends View {
         // Finch: when GigaCode writes to other sessions: when asked, or on its own.
         ...(x.id === "sessions-link" && isOn(x) ? [this.row(t, "When to write to other sessions", "When asked: only when you tell it to pass something on. On its own: it checks which projects are open nearby and, when the problem is in one of them (a broken reporter while writing tests), writes to that project's agent itself and tells you in one line. Messages between sessions show in each session's Feed.",
           this.choice(t, "st-sessions-mode", shared("finch.sessions.mode") ?? "manual", [["manual", "When asked"], ["auto", "On its own"]], (v, cx) => { setShared("finch.sessions.mode", v); cx.notify(); }))] : []),
+        // Finch: how a Markdown file opens (mods/file-tab).
+        ...(x.id === "md-editor" && isOn(x) ? [this.row(t, "Open Markdown as", "The view a .md file opens in; each file tab switches it any time.",
+          this.choice(t, "st-md-mode", ["code", "split"].includes(shared("finch.md.mode")) ? shared("finch.md.mode") : "preview", [["code", "Code"], ["split", "Side by side"], ["preview", "Preview"]], (v, cx) => { setShared("finch.md.mode", v); cx.notify(); }))] : []),
         // Finch: when to hand a session over, and whether to ask first (mods/longwork).
         ...(x.id === "handover" && isOn(x) ? [
           this.row(t, "Hand over at", "Tokens in the context at the last request. GigaCode compresses its context on its own when it gets close to the model's limit: hand over before that.",

@@ -55,6 +55,29 @@ pub fn keep(folder: &str, bytes: &[u8]) -> Result<Value, String> {
     Ok(json!({ "path": path.to_string_lossy(), "preview": format!("data/shots/{name}") }))
 }
 
+/// Finch: an image pasted into a Markdown document, saved in `dir` (made if missing) as
+/// `image-<time>.<ext>`. Returns `{path, name}`.
+pub fn save_into(dir: &str, bytes: &[u8]) -> Result<Value, String> {
+    let (bytes, ext) = match kind(bytes) {
+        Some(ext) => (bytes.to_vec(), ext),
+        None => {
+            let img = image::load_from_memory(bytes).map_err(|_| "That isn't an image Finch can read.".to_owned())?;
+            let mut png = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut png, image::ImageFormat::Png).map_err(|_| "Couldn't convert that image.".to_owned())?;
+            (png.into_inner(), "png")
+        }
+    };
+    if bytes.len() > MAX_BYTES {
+        return Err("That image is over 15 MB.".into());
+    }
+    let dir = Path::new(dir.trim_end_matches('/'));
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let name = format!("image-{}.{ext}", stamp());
+    let path = dir.join(&name);
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(json!({ "path": path.to_string_lossy(), "name": name }))
+}
+
 /// Keeps a file someone dropped, like a pasted image.
 pub fn keep_file(folder: &str, file: &str) -> Result<Value, String> {
     let bytes = std::fs::read(file).map_err(|_| "Couldn't read that file.".to_owned())?;

@@ -2,7 +2,7 @@
 // belongs in the code editor it can open.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState, Scrollbar, v_virtual_list } from "gpui-base";
-import { appHome, exec, focused, layout, panes, readTextFile, setShared, shared, theme, window } from "finch";
+import { appHome, exec, focused, layout, panes, readTextFile, run, setShared, shared, theme, window } from "finch";
 import {
   baseName,
   buildRows,
@@ -801,7 +801,10 @@ export const viewerMethods = {
             .id("viewer-view")
             .gap(2)
             .child(TextButton({ id: "viewer-view-preview", label: "Preview", active: previewing, onClick: showView("preview") }))
-            .child(TextButton({ id: "viewer-view-code", label: "Code", active: !previewing, onClick: showView("code") })),
+            .child(TextButton({ id: "viewer-view-code", label: "Code", active: !previewing, onClick: showView("code") }))
+            // Finch: the Markdown editor (file tab), unless turned off in Settings › Mods.
+            .when((shared("finch.mods") ?? {})["md-editor"] !== false && String(this.file?.path ?? "").startsWith("/"), (el) =>
+              el.child(TextButton({ id: "viewer-edit-md", label: "Edit", active: false, onClick: () => run("tab.new", { mod: "file-tab", name: this.file.path.split("/").pop(), props: { file: this.file.path, on: this.file.on ?? null } }) }))),
         ),
       )
       .when(openable.length > 0, (el) =>

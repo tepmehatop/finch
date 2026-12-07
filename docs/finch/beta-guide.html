@@ -78,15 +78,17 @@ th{font-weight:700}
 
 <header class="band">
  <div class="wrap">
-  <h1>Finch Beta: установка, задачи, сценарии и охрана проекта</h1>
-  <p class="lead">Бета 0.9.0-beta.2 для закрытого контура, macOS Intel. Это обычный Finch плюс три вещи: охрана проекта (хуки GigaCode только для сессий одного проекта), доска задач и сценарии. Ставится поверх обычной версии и снимается обратно так же.</p>
-  <p class="cap">Картинки здесь — схемы экранов Finch, нарисованные по интерфейсу, а не снимки экрана: цвета и отступы могут немного отличаться.</p>
+  <h1>Finch Beta: установка, охрана проекта, задачи, сценарии, worktree и долгие задачи</h1>
+  <p class="lead">Бета 0.9.0-beta.3 для закрытого контура: macOS Intel и Linux. Это обычный Finch плюс: охрана проекта (хуки GigaCode только для сессий одного проекта), доска задач, сценарии, подготовка worktree, чек-лист задачи и передача сессии. Ставится поверх обычной версии и снимается обратно так же. Каждая новая функция включается и выключается в «Настройки › Моды».</p>
+  <p class="cap">Картинки здесь — схемы экранов Finch, нарисованные по интерфейсу, а не снимки экрана: цвета и отступы могут немного отличаться. Сочетания клавиш даны для macOS; на Linux вместо ⌘ — Ctrl (⌘⇧P — Ctrl+Shift+P).</p>
   <nav class="toc">
-   <a href="#install">1. Установка<span>поверх обычного Finch и обратно</span></a>
+   <a href="#install">1. Установка<span>macOS и Linux, поверх и обратно</span></a>
    <a href="#guard">2. Охрана проекта<span>настроить, включить, проверить</span></a>
    <a href="#board">3. Задачи (канбан)<span>от «Начать» до «Принять»</span></a>
    <a href="#flows">4. Сценарии<span>шаблоны и свой YAML</span></a>
-   <a href="#trouble">5. Если что-то не так<span>частые случаи</span></a>
+   <a href="#worktree">5. Подготовка worktree<span>.env, конфиги, зависимости</span></a>
+   <a href="#long">6. Долгие задачи<span>чек-лист и передача сессии</span></a>
+   <a href="#trouble">7. Если что-то не так<span>частые случаи</span></a>
   </nav>
  </div>
 </header>
@@ -94,31 +96,55 @@ th{font-weight:700}
 <section class="band part" id="install">
  <div class="wrap">
   <h2>1. Установка беты</h2>
+  <p>Настройки (<code>~/.config/finch</code>) и сессии (<code>~/.local/state/finch-core</code>) лежат вне папки программы: при установке поверх они остаются. Открытые терминалы и агенты тоже: их держит ядро Finch. При первом запуске новой версии Finch сам перезапускает ядро, оставшееся от прежней, — терминалы при этом сохраняются, перезагружать компьютер не нужно.</p>
   <div class="row">
    <div>
+    <h3 style="margin-top:6px">macOS Intel</h3>
     <ol class="steps">
-     <li><b>Возьмите архив</b> <code>finch-closed-beta-macos-x86_64.tar.gz</code> со страницы релиза <code>v0.9.0-beta.2</code> (или у того, кто приносит сборки в контур) и положите в «Загрузки».</li>
-     <li><b>Закройте Finch</b> (⌘Q). Сессии GigaCode не пропадут: их держит ядро Finch, после запуска они на месте.</li>
+     <li><b>Возьмите архив</b> <code>finch-closed-beta-macos-x86_64.tar.gz</code> со страницы релиза <code>v0.9.0-beta.3</code> (или у того, кто приносит сборки в контур) и положите в «Загрузки».</li>
+     <li><b>Закройте Finch</b> (⌘Q).</li>
      <li><b>Распакуйте поверх и снимите карантин</b> — вставьте в Терминал целиком:
 <pre><code>cd ~/Downloads
 tar -xzf finch-closed-beta-macos-x86_64.tar.gz -C ~/Applications
 xattr -dr com.apple.quarantine ~/Applications/"Finch Closed.app"
 open ~/Applications/"Finch Closed.app"</code></pre>
       Сборка без подписи Apple, поэтому без <code>xattr</code> macOS не даст её открыть.</li>
-     <li><b>Проверьте версию</b> в Терминале:
+     <li><b>Проверьте версию:</b>
 <pre><code>~/Applications/"Finch Closed.app"/Contents/MacOS/Finch --version</code></pre>
-      должно быть <code>finch 0.9.0-beta.2</code>.</li>
+      должно быть <code>finch 0.9.0-beta.3</code>.</li>
     </ol>
-    <div class="note">Охрана проекта работает во всех раскладках. Задачи и сценарии — только в раскладке «PA-Advanced Beta» (часть 3).</div>
+    <h3>Linux x86_64</h3>
+    <ol class="steps">
+     <li><b>Возьмите архив</b> <code>finch-closed-beta-linux-x86_64.tar.gz</code> с той же страницы.</li>
+     <li><b>Закройте Finch.</b></li>
+     <li><b>Распакуйте поверх</b> в ту же папку, где Finch лежал (здесь <code>~/.local/share</code>; если у вас другая — подставьте её):
+<pre><code>cd ~/Downloads
+tar -xzf finch-closed-beta-linux-x86_64.tar.gz -C ~/.local/share
+~/.local/share/finch-closed/finch --version</code></pre>
+      должно быть <code>finch 0.9.0-beta.3</code>. Запуск — как раньше: <code>~/.local/share/finch-closed/finch</code> или ярлык на панели.</li>
+     <li>Без терминала: распакуйте архив в файловом менеджере и <b>замените папку <code>finch-closed</code> целиком</b>.</li>
+    </ol>
+    <div class="note">Не копируйте файлы через <code>cp</code> поверх запущенного Finch: Linux откажет («Text file busy»). <code>tar</code> и замена папки целиком работают. Ничего запускать через <code>sh</code> не нужно.</div>
+    <div class="note">Охрана проекта, worktree и долгие задачи работают во всех раскладках. Задачи и сценарии — только в раскладке «PA-Advanced Beta» (часть 3).</div>
     <h3>Вернуться на обычную версию</h3>
-    <p>Распакуйте обычный архив <code>finch-closed-macos-x86_64.tar.gz</code> теми же командами. Бета-раскладка уйдёт, остальное останется. Охрана перестанет подкладываться в <em>новые</em> сессии, потому что её нет в обычной версии.</p>
+    <p>Распакуйте обычный архив (<code>finch-closed-macos-x86_64.tar.gz</code> или <code>finch-closed-linux-x86_64.tar.gz</code>) теми же командами. Бета-раскладка уйдёт, остальное останется. Охрана перестанет подкладываться в <em>новые</em> сессии, потому что её нет в обычной версии.</p>
    </div>
    <div>
-    <div class="win" aria-label="Схема: окно Finch после установки беты">
+    <div class="win" aria-label="Схема: проверка версии после установки">
      <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">qa-sdd · 1</span><span class="tab">autotests · 1</span></div>
-     <div class="term"><span class="dim">~ %</span> ~/Applications/"Finch Closed.app"/Contents/MacOS/Finch --version<br>finch 0.9.0-beta.2<br><span class="dim">~ %</span> hc guard ls<br><span class="dim">no project here asks for a guard (.finch/guard.json)</span></div>
+     <div class="term"><span class="dim">~ %</span> ~/Applications/"Finch Closed.app"/Contents/MacOS/Finch --version<br>finch 0.9.0-beta.3<br><span class="dim">~ %</span> hc guard ls<br><span class="dim">no project here asks for a guard (.finch/guard.json)</span></div>
     </div>
-    <p class="cap">Обе команды только смотрят: <code>--version</code> печатает версию, <code>hc guard ls</code> — проекты, которые просят охрану.</p>
+    <p class="cap">Обе команды только смотрят: <code>--version</code> печатает версию, <code>hc guard ls</code> — проекты, которые просят охрану. На Linux версия — <code>~/.local/share/finch-closed/finch --version</code>.</p>
+    <h3>Что включить: «Настройки › Моды»</h3>
+    <div class="win" aria-label="Схема: новые переключатели в Настройки › Моды">
+     <div class="body pane">
+      <div class="prow"><span class="sw"></span><b>Подготовка worktree</b><div class="dim" style="font-size:11.5px">включено сразу: копирует .env и конфиги в новый worktree</div></div>
+      <div class="prow"><span class="sw" style="background:#4a4f58"></span><b>Чек-лист задачи</b><div class="dim" style="font-size:11.5px">выключено: включите, если нужно</div></div>
+      <div class="prow"><span class="sw" style="background:#4a4f58"></span><b>Передача сессии</b><div class="dim" style="font-size:11.5px">выключено; когда включено — порог «Передавать при 80K» и «Спрашивать | Автоматически»</div></div>
+      <div class="prow" style="border:0"><span class="sw"></span><b>Перезапускать старое ядро после обновления</b><div class="dim" style="font-size:11.5px">включено сразу</div></div>
+     </div>
+    </div>
+    <p class="cap">Чек-лист и передача выключены по умолчанию, потому что меняют поведение агента.</p>
    </div>
   </div>
  </div>
@@ -368,12 +394,111 @@ steps:
  </div>
 </section>
 
+<section class="band part" id="worktree">
+ <div class="wrap">
+  <h2>5. Подготовка worktree</h2>
+  <p class="lead">Worktree — это ветка git в <em>отдельной папке</em> (<code>~/.finch/worktrees/&lt;проект&gt;/&lt;ветка&gt;</code>): два агента работают в двух ветках одновременно и не мешают друг другу. Но git переносит туда только закоммиченное. <code>.env</code>, локальные конфиги, тестовые данные и <code>.gigacode/</code> остаются в основной папке, и агент в worktree их не находит. Теперь Finch переносит их сам.</p>
+  <div class="row">
+   <div>
+    <ol class="steps">
+     <li>В проекте: «＋» › <b>«Создать worktree…»</b>. Введите имя ветки.</li>
+     <li>Ниже — <b>«Скопировать из основной папки проекта»</b>: всё, что git не переносит. <code>.env</code>, локальные конфиги и <code>.gigacode/</code> уже отмечены; отметьте ещё, что нужно (например, <code>data/</code>). <code>node_modules</code>, <code>build</code>, <code>.venv</code> и подобное не предлагаются — их ставит команда ниже.</li>
+     <li><b>«Затем выполнить в новой папке»</b> — например <code>npm ci</code> или <code>pip install -r requirements.txt</code>. Команда выполнится во вкладке перед GigaCode, её вывод останется на экране.</li>
+     <li>Enter — Finch создаст worktree, скопирует отмеченное, выполнит команду и запустит GigaCode. Выбор запоминается для проекта: в следующий раз отмечено то же.</li>
+    </ol>
+    <h3>Для всей команды: <code>.finch/worktree.json</code></h3>
+    <p>Положите в корень проекта и закоммитьте — у всех в диалоге будет отмечено одно и то же:</p>
+<pre><code>{
+  "copy": [".env", "config/app.local.yml", "data/"],
+  "setup": "npm ci"
+}</code></pre>
+    <div class="note">Подготовка работает в диалоге «Создать worktree». Worktree из Jira и Fan-out пока создаются без неё. Выключается в «Настройки › Моды › Подготовка worktree».</div>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: диалог нового worktree с копированием и командой">
+     <div class="body pane">
+      <b>Новый worktree проекта autotests</b>
+      <div class="dim" style="font-size:11.5px">Новое пространство на копии в ~/.finch/worktrees/autotests/</div>
+      <span class="field" style="color:var(--wt)">feature/T31-password</span>
+      <div class="dim" style="font-size:11px;margin-top:4px">Скопировать из основной папки проекта · из .finch/worktree.json</div>
+      <div class="box" style="font-size:12px">
+       <div><span class="ok">☑</span> .env</div>
+       <div><span class="ok">☑</span> .gigacode/</div>
+       <div><span class="ok">☑</span> config/app.local.yml</div>
+       <div><span class="ok">☑</span> data/</div>
+       <div class="dim">☐ reports/</div>
+      </div>
+      <div class="dim" style="font-size:11px">Затем выполнить в новой папке</div>
+      <span class="field" style="color:var(--wt)">npm ci</span>
+      <div class="dim" style="font-size:11px;margin-top:4px">С чего начать</div>
+      <div class="box" style="font-size:12px"><span class="ok">●</span> GigaCode: новая сессия<br><span class="dim">○ Терминал</span></div>
+      <div class="dim" style="font-size:11px;text-align:right">↵ создать · esc отмена</div>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band part" id="long">
+ <div class="wrap">
+  <h2>6. Долгие задачи: чек-лист и передача сессии</h2>
+  <p class="lead">Для задач на часы: агент не теряет план после сжатия контекста, а когда контекст заполняется, работу продолжает свежая сессия. Обе функции включаются в «Настройки › Моды».</p>
+  <div class="row">
+   <div>
+    <h3 style="margin-top:6px">Чек-лист задачи</h3>
+    <ol class="steps">
+     <li>Включите <b>«Чек-лист задачи»</b>. Finch допишет GigaCode правило в его общие инструкции (<code>~/.gigacode/GIGACODE.md</code>, отдельный блок; при выключении убирается).</li>
+     <li>Дайте большую задачу. Если в ней больше пяти шагов, GigaCode сам заведёт <code>.finch/checklist.md</code> с пунктами <code>- [ ]</code> и будет отмечать их по ходу. После сжатия контекста он перечитывает файл и продолжает с первого неотмеченного.</li>
+     <li>На вкладке сессии — прогресс, например <b>9/20</b>. Сами шаги: «Ещё» › <b>«Долгие задачи»</b>.</li>
+    </ol>
+    <h3>Передача сессии</h3>
+    <ol class="steps">
+     <li>Включите <b>«Передача сессии»</b>. Под переключателем — <b>«Передавать при»</b> (токенов в контексте, по умолчанию 80K; GigaCode сжимает контекст сам ближе к пределу модели — передавайте раньше) и режим: <b>«Спрашивать»</b> или <b>«Автоматически»</b>.</li>
+     <li>Когда контекст сессии дошёл до порога, в углу появится карточка — <b>«Передать»</b>. В режиме «Автоматически» Finch делает это сам, между ходами агента. Передать в любой момент: «Ещё» › «Долгие задачи» › <b>«Передать в новую сессию»</b>.</li>
+     <li>GigaCode записывает <code>.finch/handover/&lt;время&gt;.md</code>: цель, что сделано, что осталось, решения, важные файлы и команды.</li>
+     <li>Finch открывает рядом новую вкладку с GigaCode, и тот начинает с этого файла (и с чек-листа, если он есть). <b>Старая сессия остаётся открытой</b> — закройте её, когда убедитесь, что новая подхватила работу.</li>
+    </ol>
+    <div class="note">Файлы <code>.finch/checklist.md</code> и <code>.finch/handover/</code> не видны в <code>git status</code>: Finch добавляет их в <code>.git/info/exclude</code> репозитория (<code>.gitignore</code> не трогается).</div>
+   </div>
+   <div>
+    <div class="win" aria-label="Схема: прогресс чек-листа на вкладке и карточка передачи">
+     <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="tab on">api-v2 <span class="dim" style="font-size:11px">9/20</span> <svg class="shield ok"><use href="#sh"/></svg></span><span class="tab">autotests · 1</span></div>
+     <div class="term"><span class="dim">✦</span> Шаг 10 из чек-листа: тесты клиента…</div>
+     <div class="toast">
+      <div style="display:flex;gap:8px;align-items:center;font-weight:700"><span class="dot" style="background:var(--work)"></span>api-v2: контекст почти заполнен</div>
+      <div class="dim" style="font-size:12px;margin:4px 0 6px">91 тыс. токенов при последнем запросе (порог 80 тыс.). Передайте работу новой сессии: GigaCode запишет, что сделано и что осталось, и новая сессия продолжит с этого места.</div>
+      <span class="btn s">Передать</span><span class="btn">Показать</span><span class="btn">Не сейчас</span>
+     </div>
+    </div>
+    <p class="cap">«9/20» рядом с названием вкладки — сделано шагов из чек-листа.</p>
+    <div class="win" aria-label="Схема: панель Долгие задачи" style="margin-top:14px">
+     <div class="body pane">
+      <b>Долгие задачи</b>
+      <div class="dim" style="font-size:11.5px">api-v2 · Чек-лист 9/20</div>
+      <b style="font-size:12.5px">Перенос API на v2</b>
+      <div style="font-size:12px"><span class="ok">✓</span> <span class="dim">схема v2</span><br><span class="ok">✓</span> <span class="dim">клиент</span><br><span class="dim">○</span> тесты клиента<br><span class="dim">○</span> документация</div>
+      <div class="dim" style="font-size:11.5px">Контекст при последнем запросе: 91 тыс. из 80 тыс.</div>
+      <div style="height:6px;border-radius:3px;background:var(--wl)"><div style="height:6px;width:100%;border-radius:3px;background:var(--bad)"></div></div>
+      <span><span class="btn s">Передать в новую сессию</span></span>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
 <section class="band part" id="trouble">
  <div class="wrap">
-  <h2>5. Если что-то не так</h2>
+  <h2>7. Если что-то не так</h2>
   <div class="scroll"><table>
    <tr><th>Что видно</th><th>Почему</th><th>Что делать</th></tr>
-   <tr><td>«This view could not be re-rendered…» на «Сценариях»</td><td>ошибка беты 0.9.0-beta.1</td><td>поставить 0.9.0-beta.2 (часть 1)</td></tr>
+   <tr><td>«This view could not be re-rendered…» на «Сценариях»</td><td>ошибка беты 0.9.0-beta.1</td><td>поставить 0.9.0-beta.3 (часть 1)</td></tr>
+   <tr><td>После обновления новое не работает (панель охраны с ошибкой)</td><td>до беты 3 старое ядро работало до перезагрузки</td><td>с беты 3 Finch перезапускает его сам при запуске; если выключили «Перезапускать старое ядро» — перезагрузите компьютер</td></tr>
+   <tr><td>Linux: «Text file busy» при обновлении</td><td><code>cp</code> поверх запущенной программы</td><td>закрыть Finch; распаковать <code>tar</code> поверх или заменить папку целиком</td></tr>
+   <tr><td>Агент в worktree не находит настройки или данные</td><td>git не переносит игнорируемые файлы</td><td>при создании worktree отметить их в «Скопировать из основной папки»; для команды — <code>.finch/worktree.json</code></td></tr>
+   <tr><td>Нет «9/20» на вкладке</td><td>чек-лист выключен, или задача короткая и файла нет</td><td>включить «Чек-лист задачи»; для старых сессий — попросить агента вести <code>.finch/checklist.md</code></td></tr>
+   <tr><td>Передача «пишется», а новая сессия не открывается</td><td>GigaCode ещё пишет файл или не дописал раздел «Осталось»</td><td>«Показать» и проверить сессию; через 15 минут Finch перестанет ждать, «Отмена» в карточке — сразу</td></tr>
    <tr><td>Нет карточки «просит включить охрану»</td><td>терминал открыт не в папке проекта, или выбрано «Не сейчас»</td><td>открыть вкладку в проекте, или ⌘⇧P › «Охрана проектов»</td></tr>
    <tr><td>Охрану включил, а <code>env</code> пустой</td><td>вкладка открыта до включения</td><td>новая вкладка; у старой «Перезапустить под охраной»</td></tr>
    <tr><td>Жёлтый щит, «node is not on the terminal's PATH»</td><td>манифест использует <code>${NODE}</code>, а node не найден</td><td>поставить node или поправить PATH в профиле оболочки</td></tr>

@@ -209,6 +209,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.function("gigacodeLogById", |_| Ok(HostValue::Null));
     module = module.function("gigacodeCarry", |_| Ok(HostValue::Null));
     module = module.function("keepScreenshot", |_| Ok(HostValue::Null));
+    module = module.function("saveClipboardImage", |_| Ok(HostValue::Null));
     module = module.function("readYaml", |_| Ok(to_host(&json!({}))));
     for name in ["guardProjects", "guardPreview", "guardApprove", "guardSet"] {
         module = module.function(name, |_| Ok(to_host(&json!({ "enabled": true, "projects": [] }))));

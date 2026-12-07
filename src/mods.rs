@@ -1290,6 +1290,18 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             };
             Ok(to_host(&match result { Ok(v) => v, Err(e) => json!({ "error": e }) }))
         })
+        // Finch: an image from the clipboard saved into a folder (the Markdown editor's assets/).
+        .function("saveClipboardImage", |a| {
+            let dir = crate::tail::expand(a.string(0)?).to_string_lossy().into_owned();
+            let bytes = finch_shell::with_current_app(|cx| {
+                cx.read_from_clipboard()?.entries().iter().find_map(|e| match e {
+                    gpui::ClipboardEntry::Image(i) => Some(i.bytes.clone()),
+                    _ => None,
+                })
+            }).flatten();
+            let Some(bytes) = bytes else { return Ok(HostValue::Null) };
+            Ok(to_host(&match crate::shots::save_into(&dir, &bytes) { Ok(v) => v, Err(e) => json!({ "error": e }) }))
+        })
         .function("feedbackPasteImage", move |_| {
             if !feedback_frame { return Err(HostError::new("feedback screenshots are frame-only")); }
             let bytes = finch_shell::with_current_app(|cx| {

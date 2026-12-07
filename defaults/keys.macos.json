@@ -84,7 +84,17 @@
     "cmd-shift-g": "my-files.goto"
   },
   "mod:file-tab": {
-    "cmd-s": "file-tab.save"
+    "cmd-s": "file-tab.save",
+    "cmd-b": "file-tab.bold",
+    "cmd-i": "file-tab.italic",
+    "cmd-e": "file-tab.code",
+    "cmd-shift-x": "file-tab.strike",
+    "cmd-k": "file-tab.link",
+    "cmd-1": "file-tab.h1",
+    "cmd-2": "file-tab.h2",
+    "cmd-3": "file-tab.h3",
+    "cmd-]": "file-tab.indent",
+    "cmd-[": "file-tab.outdent"
   },
   "layout:PA-Light": {
     "cmd-t": "prodsovet.new-terminal",

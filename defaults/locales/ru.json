@@ -818,7 +818,13 @@
     "· from .finch/worktree.json": "· из .finch/worktree.json",
     "Git takes everything here: nothing it ignores to copy.": "Git переносит всё: игнорируемых файлов для копирования нет.",
     "Then run in the new folder": "Затем выполнить в новой папке",
-    "Worktree created": "Worktree создан"
+    "Worktree created": "Worktree создан",
+    "A .md file opens in an editor: code with a toolbar and shortcuts, code and preview side by side, or a preview you edit block by block (a click opens a block's source in place; task boxes tick). Enter continues a list; an outline of the headings; tables lined up; a pasted image goes to assets/ next to the file.": "Файл .md открывается в редакторе: код с панелью кнопок и горячими клавишами, код и превью рядом или превью, которое правится по блокам (щелчок открывает исходник блока на месте, галочки задач отмечаются). Enter продолжает список; оглавление по заголовкам; таблицы выравниваются; вставленная картинка сохраняется в assets/ рядом с файлом.",
+    "Open Markdown as": "Открывать Markdown как",
+    "The view a .md file opens in; each file tab switches it any time.": "В каком виде открывается файл .md; на вкладке файла вид переключается в любой момент.",
+    "Code": "Код",
+    "Side by side": "Рядом",
+    "Preview": "Превью"
   },
   "patterns": [
     [
