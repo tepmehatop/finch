@@ -8,6 +8,9 @@ mod control;
 mod core_bin;
 mod core_refresh;
 mod edition;
+mod diagnostics;
+#[path = "../core/crates/finch-core/src/session_log.rs"]
+mod session_log;
 mod files;
 mod hc;
 mod i18n;
@@ -157,6 +160,7 @@ fn main() {
         return;
     }
 
+    diagnostics::start();
     telemetry::clock();
     // A first start sizes the app to the screen and the system's text size.
     let fresh = !settings::path().exists();
@@ -180,6 +184,10 @@ fn main() {
     };
     #[cfg(target_os = "macos")]
     core_bin::install_cli_link();
+    session_log::event("window.connection", serde_json::json!({
+        "connected":core.is_ok(),
+        "same_package":core.as_ref().ok().map(|c| c.hello["package"].as_str()==core_refresh::ours())
+    }));
     if let Ok(core) = &core {
         update::after_update(core.clone());
     }
@@ -216,6 +224,8 @@ fn main() {
                         });
                     }
                 }
+                session_log::event("window.quit", serde_json::json!({}));
+                session_log::flush();
                 mods::finish_shared();
                 telemetry::quit();
                 let _ = update::apply();
@@ -244,6 +254,7 @@ fn main() {
 
 /// The main window, on a connected core.
 pub fn open_main(core: std::sync::Arc<hc::Core>, requests: async_channel::Receiver<mods::Request>, cx: &mut App) {
+            session_log::event("window.open", serde_json::json!({}));
             let (window_bounds, display_id) = place::initial(cx);
             let options = WindowOptions {
                 window_bounds: Some(window_bounds),

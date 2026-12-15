@@ -47,6 +47,7 @@ impl RegistryWriter {
                     drop(pending);
                     let result = write(&bytes);
                     if let Err(e) = &result {
+                        crate::session_log::event("registry.write_failed", serde_json::json!({"kind":format!("{:?}",e.kind())}));
                         let _ = writeln!(io::stderr(), "core: cannot save terminals: {e}");
                     }
                     pending = mutex.lock().unwrap();

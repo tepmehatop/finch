@@ -62,11 +62,19 @@ pub fn serve() -> io::Result<()> {
     // The winning serve is still single-threaded, including when launched by an old holder.
     let _ = platform::login_session();
     unsafe { crate::restart::restore(&paths) };
+    crate::session_log::init(paths.state.clone(), "core");
+    crate::session_log::event("core.start", serde_json::json!({
+        "version":env!("CARGO_PKG_VERSION"), "package":option_env!("FINCH_PACKAGE"),
+        "shell_set":std::env::var_os("SHELL").is_some_and(|s| !s.is_empty())
+    }));
     let info = load_identity(&paths.state, platform::machine_id())?;
     let socket = paths.socket.clone();
     let _shutdown_watch = platform::monitor_host_shutdown();
     // Adopt the holder's terminals before anyone can talk to us.
-    let core = Core::start(paths, info)?;
+    let core = Core::start(paths, info).inspect_err(|e| {
+        crate::session_log::event("core.start_failed", serde_json::json!({"kind":format!("{:?}", e.kind())}));
+        crate::session_log::flush();
+    })?;
     let bound = AsyncListener::bind(&socket)?;
 
     tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
@@ -100,13 +108,19 @@ pub fn serve() -> io::Result<()> {
                 _ = core.stop.notified() => break,
                 // Keep programs/screens, but only an explicit restart preserves environment.
                 _ = &mut term => {
+                    crate::session_log::event("core.sigterm", serde_json::json!({"host_shutdown":platform::host_shutdown_in_progress()}));
                     crate::restart::on_sigterm(&core);
                     break;
                 }
             }
         }
         platform::remove_endpoint(&socket);
-        finish(&core).await
+        let result = finish(&core).await;
+        crate::session_log::event("core.stop", serde_json::json!({
+            "ok":result.is_ok(), "handover":core.restart.load(std::sync::atomic::Ordering::SeqCst)
+        }));
+        crate::session_log::flush();
+        result
     })
 }
 
@@ -116,6 +130,7 @@ pub(crate) async fn finish(core: &Core) -> io::Result<()> {
         core.handover().await?;
     }
     if let Err(e) = core.flush_saved().await {
+        crate::session_log::event("registry.flush_failed", serde_json::json!({}));
         let _ = writeln!(io::stderr(), "core: final registry flush failed: {}", e.message);
     }
     Ok(())

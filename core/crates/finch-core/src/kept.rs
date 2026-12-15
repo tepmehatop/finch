@@ -57,6 +57,7 @@ impl Core {
             return;
         }
         if let Err(e) = self.ensure_holder().await {
+            crate::session_log::event("recovery.wait_holder", serde_json::json!({}));
             let _ = writeln!(io::stderr(), "core: kept terminals waiting for a holder: {e}");
             return;
         }
@@ -67,6 +68,7 @@ impl Core {
             }) {
                 Ok(settings) => settings,
                 Err(e) => {
+                    crate::session_log::event("recovery.wait_shell", serde_json::json!({}));
                     let _ = writeln!(io::stderr(), "core: kept terminals waiting for a shell: {}", e.message);
                     return;
                 }
@@ -119,6 +121,22 @@ impl Core {
             // a failed spawn. The private OSC helper is always single-use.
             let agent = launch.is_none() && argv != shell;
             let resuming = launch.is_some() || agent;
+            let fg = t.foreground.as_ref().or(t.lost_foreground.as_ref());
+            let action = if launch.is_some() { "osc_resume" }
+                else if agent && argv.iter().any(|a| a == "--resume" || a.starts_with("/resume ")) { "resume_id" }
+                else if agent { "continue" }
+                else if t.agent_exited { "shell_after_exit" }
+                else if fg.is_some_and(crate::foreground::shell_root) { "shell_was_active" }
+                else if fg.is_none() { "shell_no_foreground" }
+                else { "shell_unrecognized" };
+            crate::session_log::event("recovery.launch", serde_json::json!({
+                "terminal":id,"startup":startup,"action":action,"fallback_shell":fallback_shell,
+                "cwd":if t.last_cwd.as_ref()==Some(&cwd) {"last"} else if cwd==t.cwd {"initial"} else {"home"},
+                "session":t.agent_session.as_deref().map(crate::session_log::tag),
+                "shell":match argv.first().and_then(|v| v.rsplit('/').next()) {
+                    Some(sh @ ("bash" | "sh" | "zsh" | "fish" | "dash" | "ksh")) => sh, _ => "other"
+                }
+            }));
             t.lost_foreground = None;
             t.agent_exited = false;
             if !agent {

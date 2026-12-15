@@ -2,7 +2,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, run, terminals, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared, exec, openOverlay } from "finch";
+import { hc, sessionLogStatus, run, terminals, theme, themes, fonts, updates, telemetry, settings, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, finch, setShared, exec, openOverlay } from "finch";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -16,6 +16,7 @@ const SECTIONS = [
   { id: "alerts", title: "Alerts", icon: "bell" },
   // Finch: no self-updates and no usage data, so About replaces Updates and Privacy.
   { id: "mods", title: "Mods", icon: "puzzle" },
+  { id: "diagnostics", title: "Diagnostics", icon: "shield" },
   { id: "about", title: "About", icon: "info" },
 ];
 
@@ -1016,6 +1017,33 @@ export default class Settings extends View {
       .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Mods and layouts work without the internet. PA-Advanced uses python3 for file operations; its search uses ripgrep when it's installed."));
   }
 
+  diagnostics(t) {
+    const log = sessionLogStatus() || {};
+    return v_flex().w_full()
+      .child(this.heading(t, "Session recovery"))
+      .child(this.row(t, "Record session diagnostics",
+        "Log window and core restarts, terminal exits and recovery decisions. Recording stays on until you turn it off.",
+        this.toggle(t, "st-session-log", !!log.enabled, (_, cx) => {
+          run("session.diagnostics", {enabled: !log.enabled});
+          this.copiedPath = false;
+          cx.timer.after(180, cx => cx.notify());
+        })))
+      .child(div().pt(14).text_size(13).line_height("19px").text_color(t.muted)
+        .child("Turn this on before closing Finch. Reproduce the issue, reopen Finch, then turn it off and share the log file if needed."))
+      .when(!!log.exists, el => el.child(v_flex().mt(18).gap(10).p(14).rounded(8).bg(t.raised)
+        .child(div().text_size(13).font_semibold().text_color(t.foreground).child("session-recovery.log"))
+        .child(div().text_size(12).text_color(t.muted).child(log.path))
+        .child(h_flex().gap(8)
+          .child(this.button(t, "st-session-log-reveal", "Show in folder", () => run("session.diagnostics", {reveal:true})))
+          .child(this.button(t, "st-session-log-copy", this.copiedPath ? "Copied" : "Copy path", (_, cx) => {
+            cx.write_to_clipboard(log.path);
+            this.copiedPath = true;
+            cx.notify();
+          })))))
+      .child(div().pt(16).text_size(12.5).line_height("18px").text_color(t.dim)
+        .child("Local only, up to 2 MB. No chat text, commands, folder paths or original session IDs. Turning recording off keeps the file."));
+  }
+
   // About ----------------------------------------------------------------
 
   // Finch: what this build is. Finch never updates itself: a new version is
@@ -1258,7 +1286,7 @@ export default class Settings extends View {
                         ? this.alerts(t)
                         : this.section === "mods"
                           ? this.mods(t)
-                          : this.about(t),
+                          : this.section === "diagnostics" ? this.diagnostics(t) : this.about(t),
                   ),
               ),
           )

@@ -1,7 +1,9 @@
 //! Per-window checkpoint, independent of the core's PTY lifecycle. A session
 //! belongs to a pane only after its process has confirmed the native ID.
 use super::*;
+use crate::diagnostics::terminal;
 use crate::mirror::{Document, View};
+use crate::session_log::{event, tag};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -91,9 +93,18 @@ fn exact<'a>(live: &'a HashMap<String, Value>, cwd: &str, id: &str) -> Option<&'
 impl Recovery {
     pub(super) fn load() -> Self {
         let read = |name| {
-            std::fs::read(file(name))
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Snapshot>(&b).ok())
+            let result = std::fs::read(file(name)).and_then(|bytes| {
+                serde_json::from_slice::<Snapshot>(&bytes).map_err(std::io::Error::other)
+            });
+            event(
+                "snapshot.read",
+                json!({
+                    "previous":name=="recovery.previous.json",
+                    "error":result.as_ref().err().map(|e| format!("{:?}",e.kind())),
+                    "sessions":result.as_ref().ok().map(|s|s.sessions.len())
+                }),
+            );
+            result.ok()
         };
         let previous = read("recovery.json").or_else(|| read("recovery.previous.json"));
         Self {
@@ -155,7 +166,15 @@ impl Recovery {
         if let Ok(text) = serde_json::to_string(&snap)
             && write_atomic(&file("recovery.json"), &text)
         {
+            event(
+                "snapshot.saved",
+                json!({
+                    "sessions":snap.sessions.len(), "confirmed":snap.sessions.iter().filter(|s|s.id.is_some()).count()
+                }),
+            );
             self.last = signature;
+        } else {
+            event("snapshot.write_failed", json!({}));
         }
     }
 
@@ -191,6 +210,33 @@ impl Recovery {
 }
 
 impl AppWindow {
+    pub(super) fn log_terminals(&self, phase: &'static str) {
+        event(
+            phase,
+            json!({
+                "projects":self.model.spaces.iter().filter(|s|s.machine.is_none()).count(),
+                "listed":self.listed_once, "available":self.documents.get("").is_some_and(|s|s.available),
+                "pending":self.recovery.pending.len(), "saved":!self.recovery.last.is_empty(),
+                "same_package":self.core.hello["package"].as_str()==crate::core_refresh::ours()
+            }),
+        );
+        for (address, record) in &self.live {
+            let Some(id) = terminal(address) else {
+                continue;
+            };
+            event(
+                "window.terminal",
+                json!({
+                    "terminal":id, "root_pid":record["pid"].as_u64(),
+                    "foreground_pid":record["foreground"]["pid"].as_u64(),
+                    "shell":record["program"]["shell"]==true,
+                    "agent":agent_key(record).is_some(), "keep":record["keep"].as_bool(),
+                    "session":record["foreground"]["session_id"].as_str().map(tag)
+                }),
+            );
+        }
+    }
+
     // Run only for sessions active at the preceding window's last checkpoint.
     // A shell seen after an agent in THIS window is an intentional exit.
     pub(super) fn recovery_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -209,21 +255,40 @@ impl AppWindow {
                 if !first && !self.recovery.pending.contains_key(&old.terminal) {
                     continue;
                 }
+                let decision = |reason: &'static str| {
+                    event(
+                        "recovery.decision",
+                        json!({
+                            "terminal":terminal(&old.terminal),"session":old.id.as_deref().map(tag),"reason":reason
+                        }),
+                    );
+                };
                 let Some(id) = old.id.as_deref() else {
+                    decision("no_confirmed_id");
                     continue;
                 };
                 let Some(r) = self.live.get(&old.terminal) else {
+                    decision("terminal_missing");
                     self.recovery.pending.remove(&old.terminal);
                     continue;
                 };
-                if exact(&self.live, &old.folder, id).is_some()
-                    || r["foreground"]["session_id"].is_string()
+                let existing = exact(&self.live, &old.folder, id).is_some();
+                let other = r["foreground"]["session_id"].is_string();
+                if existing
+                    || other
                     || self
                         .model
                         .space(&old.space)
                         .and_then(|s| s.tab(&old.tab))
                         .is_none()
                 {
+                    decision(if existing {
+                        "already_running"
+                    } else if other {
+                        "different_session_or_folder"
+                    } else {
+                        "tab_missing"
+                    });
                     self.recovery.pending.remove(&old.terminal);
                     continue;
                 }
@@ -241,6 +306,17 @@ impl AppWindow {
                     && r["labels"]["finch.tab"] == old.tab
                     && folder(r) == Some(&old.folder);
                 if shell || since.elapsed() >= Duration::from_secs(8) {
+                    decision(if shell {
+                        "retry_shell"
+                    } else if !r["pid"].is_number() {
+                        "no_process"
+                    } else if r["pid"] != r["foreground"]["pid"] || r["program"]["shell"] != true {
+                        "unconfirmed_program"
+                    } else if r["labels"]["finch.tab"] != old.tab {
+                        "tab_changed"
+                    } else {
+                        "folder_changed"
+                    });
                     self.recovery.pending.remove(&old.terminal);
                     if shell && self.recovery.attempted.insert(old.terminal.clone()) {
                         retry.push(old.clone());
@@ -257,6 +333,19 @@ impl AppWindow {
                 Some(&old.space),
                 focus,
                 window,
+            );
+            event(
+                "recovery.retry",
+                json!({
+                    "terminal":terminal(&old.terminal),"session":old.id.as_deref().map(tag),
+                    "new_terminal":result.as_ref().ok().and_then(|v|v["terminal"].as_str()).and_then(terminal),
+                    "outcome":match &result {
+                        Ok(v) if v["created"]==true => "launched",
+                        Ok(_) => "already_running",
+                        Err(_) if !std::path::Path::new(&old.folder).is_dir() => "folder_unavailable",
+                        Err(_) => "launch_failed"
+                    }
+                }),
             );
             if let Ok(v) = result {
                 if v["created"] == true
@@ -436,17 +525,8 @@ impl AppWindow {
                         });
                         let argv = Self::agent_argv(cmd, None, None);
                         let size = self.initial_size(&tab.root, &pane, window);
-                        self.spawn(
-                            argv,
-                            cwd.clone(),
-                            false,
-                            &sid,
-                            &tab.id,
-                            None,
-                            size,
-                            window,
-                        )?
-                        .0
+                        self.spawn(argv, cwd.clone(), false, &sid, &tab.id, None, size, window)?
+                            .0
                     };
                     if let Some(node) = tab.root.find_mut(&pane) {
                         node.kind = Kind::Block {

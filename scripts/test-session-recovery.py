@@ -34,6 +34,7 @@ def test_window(home, archive):
                XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"),
                XDG_RUNTIME_DIR=str(home / "run"))
     env.update({k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if k in os.environ})
+    (config / "settings.json").write_text('{"language":"ru"}')
     (config / "shared.json").write_text('{"frame.welcomed":"test"}')
     (home / (".zshrc" if mac else ".bashrc")).write_text('export PATH="$HOME/bin:$PATH"\n')
     # Only visible in an interactive shell. Its child writes the agent's PID file.
@@ -97,6 +98,21 @@ while read line; do if [ "$line" = exit-now ]; then exit; fi; printf 'Received %
     tabs = []
     try:
         start()
+        log = registry.with_name("session-recovery.log")
+
+        def diagnostics(**kwargs):
+            return query(app, "do", "session.diagnostics", json.dumps(kwargs))
+
+        assert not diagnostics()["enabled"] and not log.exists()
+        assert diagnostics(enabled=True)["enabled"] and log.is_file()
+        assert log.stat().st_mode & 0o777 == 0o600
+        run(app, "check", config / "frame/settings")
+        run(app, "do", "app.settings", json.dumps({"section":"diagnostics"}))
+        time.sleep(0.6)
+        assert not query(app, "status")["errors"]
+        if len(sys.argv) > 2:
+            run(app, "shot", Path(sys.argv[2]).resolve().with_name("session.diagnostics.png"))
+        run(app, "do", "overlay.close")
         for cmd, name in [("space.new", "Recovery"), ("tab.new", "Session B")]:
             args = dict(name=name, folder=str(project), argv=["gigacode", "-m", "test"], task="first")
             tabs.append(query(app, "do", cmd, json.dumps(args))["terminal"])
@@ -119,9 +135,9 @@ while read line; do if [ "$line" = exit-now ]; then exit; fi; printf 'Received %
         start()
         wait("same tabs after core loss", lambda: visible() == tabs)
         for t in tabs:
-            log = home / (t + ".log")
-            wait("relaunch " + t, lambda: len(log.read_text().splitlines()) >= 4)
-            rows = log.read_text().splitlines()
+            launch_log = home / (t + ".log")
+            wait("relaunch " + t, lambda: len(launch_log.read_text().splitlines()) >= 4)
+            rows = launch_log.read_text().splitlines()
             assert rows == [str(project), "-m test -i first", str(project), "-m test --resume proof-" + t], rows
             query(hc, "--json", "send", t, "Продолжить")
             wait("reply " + t, lambda: f"Received {t}: Продолжить" in run(hc, "read", t).stdout)
@@ -193,7 +209,29 @@ while read line; do if [ "$line" = exit-now ]; then exit; fi; printf 'Received %
         wait("restored closed tab", lambda: len(visible()) == 3 and all(s["state"] == "restored" for s in status()))
         assert recovered in visible()
         print("Layout restored a missing conversation and kept the new tab")
+        assert diagnostics()["enabled"]
+        assert not diagnostics(enabled=False)["enabled"]
+        before = log.read_bytes()
+        if len(sys.argv) > 2:
+            Path(sys.argv[2]).resolve().with_name("session-example.log").write_bytes(before)
+        for marker in (str(home), "proof-", "Продолжить", "first", "-m test", "E0425"):
+            assert marker.encode() not in before, marker
+        events = [json.loads(line) for line in before.splitlines()]
+        assert {e["source"] for e in events} == {"core", "window"}
+        names = {e["event"] for e in events}
+        for name in ["window.start", "window.closing", "core.start", "core.stop", "terminal.foreground",
+                     "agent.confirmed", "snapshot.saved", "recovery.launch", "recovery.retry", "logging.disabled"]:
+            assert name in names, (name, names)
+        assert any(e["data"].get("reason") == "retry_shell" for e in events)
+        assert any(e["data"].get("action") == "resume_id" for e in events)
+        print("Diagnostics verified", len(events), "private events", sorted(names))
         close()
+        start()
+        assert not diagnostics()["enabled"]
+        close()
+        run(hc, "server", "stop")
+        assert log.read_bytes() == before
+        print("No further writes after disabling diagnostics")
     finally:
         if window and window.poll() is None:
             window.terminate()

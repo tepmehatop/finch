@@ -937,6 +937,7 @@ impl AppWindow {
     }
 
     fn reconnected(&mut self, core: Arc<Core>, cx: &mut Context<Self>) {
+        crate::session_log::event("window.reconnected",json!({}));
         tracing::info!("reconnected to the core");
         self.core_generation += 1;
         self.documents_watching = false;
@@ -2154,6 +2155,7 @@ impl AppWindow {
     pub fn drain_documents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.draining { return; }
         self.save();
+        self.log_terminals("window.closing");
         self.draining = true;
         QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
         while let Some(address) = self.pending_terminals.keys().next().cloned() {
@@ -2188,6 +2190,8 @@ impl AppWindow {
             self.documents_updated(None, vec![result], window, cx);
         }
         self.save_view();
+        crate::session_log::event("window.drained",json!({"local_available":self.documents.get("").is_some_and(|s|s.available)}));
+        crate::session_log::flush();
     }
 
     fn documents_updated(&mut self, machines: Option<Value>, results: Vec<(String, crate::mirror_sync::Outcome)>, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -2214,6 +2218,11 @@ impl AppWindow {
                 Outcome::Written(d, v) => (d, v, false, false),
                 Outcome::Conflict(d, v) => (d, v, true, true),
                 error @ (Outcome::Unavailable(_) | Outcome::Undecodable(_) | Outcome::Blocked(_)) => {
+                    if machine.is_empty() {
+                        crate::session_log::event("layout.error",json!({"reason":match &error {
+                            Outcome::Unavailable(_) => "unavailable", Outcome::Undecodable(_) => "undecodable", _ => "blocked"
+                        }}));
+                    }
                     let blocked = !matches!(&error, Outcome::Unavailable(_));
                     let error = match error {
                         Outcome::Unavailable(e) | Outcome::Undecodable(e) | Outcome::Blocked(e) => e,
@@ -2370,6 +2379,7 @@ impl AppWindow {
             }
         }
         self.live = live;
+        if !self.listed_once {self.log_terminals("window.initial");}
         self.closing_terminals.retain(|addr, completed| !*completed || self.live.contains_key(addr));
         // A new sub-agent changes only this list; mods that show teams need to redraw.
         let terminals_changed = mods::publish_terminals(list);
@@ -3293,6 +3303,27 @@ impl AppWindow {
     fn dispatch(&mut self, name: &str, a: &Value, person: bool, window: &mut Window, cx: &mut Context<Self>) {
         let active_ctx = self.model.active_tab().map(|c| c.id.clone());
         match name {
+            "session.diagnostics" => {
+                if let Some(value) = a.get("enabled") {
+                    let Some(on) = value.as_bool() else {return self.fail("enabled must be a boolean")};
+                    if let Err(e) = crate::diagnostics::configure(on) {
+                        self.layout_notice("Could not change session logging", &e.to_string(), window, cx);
+                        return self.fail(e.to_string());
+                    }
+                    if on {
+                        self.log_terminals("window.current");
+                        crate::session_log::flush();
+                    }
+                }
+                let status = crate::diagnostics::status();
+                if a["reveal"] == true && status["exists"] == true
+                    && let Some(path) = status["path"].as_str()
+                {
+                    cx.reveal_path(std::path::Path::new(path));
+                }
+                self.reply = Some(status);
+                return;
+            }
             "session.status" => {
                 self.reply = Some(self.recovery.report(&self.live));
                 return;

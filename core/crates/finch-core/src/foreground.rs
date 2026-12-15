@@ -190,6 +190,9 @@ impl Core {
             && (t.agent_session.as_ref() != Some(&session)
                 || t.foreground.as_ref().is_some_and(|f| f.session_id.as_ref() != Some(&session)))
         {
+            crate::session_log::event("agent.confirmed", serde_json::json!({
+                "terminal":id,"foreground_pid":pid,"session":crate::session_log::tag(&session)
+            }));
             t.agent_session = Some(session.clone());
             let event = t.foreground.as_mut().map(|fg| {
                 fg.session_id = Some(session);
@@ -252,6 +255,12 @@ impl Core {
         // An unreadable process (including the last poll at shutdown)
         // isn't proof the user returned to their shell.
         if foreground_changed && t.keep {
+            crate::session_log::event("terminal.foreground", serde_json::json!({
+                "terminal":id,"pid":now.as_ref().map(|f| f.pid),
+                "state":if at_shell {"shell"} else if now.is_none() {"unknown"} else {"program"},
+                "previous_session":t.agent_session.as_deref().map(crate::session_log::tag),
+                "runtime_ms":t.program_started_ms.map(|ts| crate::runtime::now_ms().saturating_sub(ts))
+            }));
             t.lost_foreground = if now.is_none() { t.foreground.take() } else { None };
             if at_shell {
                 t.agent_exited = true;
@@ -264,6 +273,12 @@ impl Core {
         let started = t.program_started_ms.unwrap_or_default();
         let starting = t.agent_session.is_none() && crate::runtime::now_ms().saturating_sub(started) < 5000;
         let lookup = tracking && (foreground_changed || starting || tick.is_multiple_of(4));
+        if tracking && foreground_changed {
+            crate::session_log::event("agent.lookup", serde_json::json!({
+                "terminal":id,"foreground_pid":owner,"from_root":owner==root,
+                "has_saved_session":t.agent_session.is_some()
+            }));
+        }
         let event = foreground_changed.then(|| serde_json::to_value(&t.foreground).unwrap_or_default());
         if foreground_changed && (tracking || at_shell) {
             self.save(&st);

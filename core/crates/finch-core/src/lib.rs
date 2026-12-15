@@ -31,6 +31,7 @@ mod resume;
 pub mod rpc;
 pub mod runtime;
 pub mod server;
+mod session_log;
 pub mod status;
 pub mod stitch;
 pub mod sweep;

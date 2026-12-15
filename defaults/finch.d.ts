@@ -569,6 +569,7 @@ export function fileBefore(path: string, before: number, max?: number): { lines:
 export interface SessionHit { id: string; folder: string; agent: string; modified: number; user: boolean; snippet: string; hits: number; branch: string }
 /** Empty folder searches all local projects. No history is uploaded. */
 export function searchSessions(folder: string, query: string): Promise<{ items: SessionHit[]; more: boolean; skipped: number }>;
+export function sessionLogStatus(): {enabled: boolean; exists: boolean; path: string} | null;
 export function recoverySnapshot(): { at?: number; layout?: string; projects: number; sessions: {id?: string; folder: string; tab: string; space: string; terminal: string; label: string; agent: string; active?: string; state: string}[] } | null;
 export interface GigacodeSession { id: string; path: string; modified: number; size: number; first: string; branch: string | null }
 /** Finch: the GigaCode sessions of `folder` (from `~/.gigacode/projects/<folder>/chats`), newest

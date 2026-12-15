@@ -172,6 +172,9 @@ fn finish_reason(killed: bool, stopping: bool, host_shutdown: bool) -> &'static 
 impl Core {
     pub fn start(paths: Paths, info: CoreInfo) -> io::Result<Arc<Core>> {
         let mut reg: Registry = read_state(&paths.state.join("terminals.json"))?;
+        crate::session_log::event("registry.loaded", serde_json::json!({
+            "records":reg.terminals.len(), "kept":reg.terminals.values().filter(|t|t.keep && t.is_live()).count()
+        }));
         crate::resume::prepare_state(&paths.state, &mut reg);
         let docs_path = paths.state.join("docs.json");
         let docs = read_state(&docs_path).unwrap_or_else(|e| {
@@ -356,6 +359,7 @@ impl Core {
             .filter(|t| t.is_live() && !(t.program_lost() && t.holder.is_none()) && !adopted.contains(&t.id()))
             .map(|t| t.id())
             .collect();
+        crate::session_log::event("holder.attach", serde_json::json!({"adopted":adopted.len(),"lost":lost.len()}));
         for id in lost {
             self.record_finish(&mut st, id, Exit { code: None, signal: None }, "stopped_by_restart");
         }
@@ -736,6 +740,10 @@ impl Core {
         // Recorded here, on the thread that also handles exits, so `created`
         // always comes before `finished`.
         let waiting = st.pending.get(&id).is_some_and(|tx| !tx.is_closed());
+        crate::session_log::event("terminal.spawn", serde_json::json!({
+            "terminal":id, "ok":result.is_ok(), "root_pid":result.as_ref().ok(),
+            "restarted":st.reg.terminals.get(&id).is_some_and(|t| t.reason.is_some())
+        }));
         let result = match (result, st.reg.terminals.get_mut(&id)) {
             (Ok(pid), Some(t)) if t.is_live() => {
                 let restarted = t.reason.is_some();
@@ -806,6 +814,12 @@ impl Core {
         let finished_ms = st.reg.terminals.get(&id).and_then(|t| t.finished_ms);
         let end = serde_json::json!({"reason": reason, "exit_code": exit.code, "signal": exit.signal, "finished_ms": finished_ms});
         let pending = st.reg.terminals[&id].is_live();
+        crate::session_log::event("terminal.end", serde_json::json!({
+            "terminal":id,"reason":match reason {
+                "killed" | "signaled" | "holder_lost" | "stopped_by_restart" | "server_stop" | "host_shutdown" | "exited" => reason,
+                _ => "other"
+            },"exit_code":exit.code,"signal":exit.signal,"will_restart":pending
+        }));
         self.emit(st, if pending { "lost" } else { "finished" }, id, end.clone());
         if pending {
             let t = st.reg.terminals.get_mut(&id).expect("lost");

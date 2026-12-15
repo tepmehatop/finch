@@ -600,6 +600,8 @@ The main ones:
   children and keeps children started with `--outlive-parent` running.
   On cores older than 0.1.13, Finch ends hidden children too, stopping at
   children with a pane or `finch.space` label.
+- `session.diagnostics {enabled?, reveal?}` reports the local log path and status.
+  Both options take booleans. Recording is off by default. Turn it on only when asked.
 - Local history and recovery use `session.history {folder?, query?}`,
   `session.recovery`, `session.status`, `session.restore` and
   `session.resume {folder, id, agent?, space?}`. Restore merges tabs and preserves newer work.

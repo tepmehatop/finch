@@ -204,6 +204,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.function("fileBefore", |_| Ok(to_host(&json!({"lines":[],"start":0}))));
     module = module.function("recentFiles", |_| Ok(to_host(&json!([]))));
     module = module.function("searchSessions", |_| Ok(to_host(&json!({"items":[]}))));
+    module = module.function("sessionLogStatus", |_| Ok(to_host(&json!({"enabled":false,"exists":false,"path":"/fixture/session-recovery.log"}))));
     module = module.function("recoverySnapshot", |_| Ok(to_host(&json!({"sessions":[],"projects":0}))));
     module = module.function("gigacodeSessions", |_| Ok(to_host(&json!([]))));
     module = module.function("gigacodeSession", |_| Ok(to_host(&json!({"feed":[],"usage":{"models":{}}}))));

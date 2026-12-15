@@ -1223,6 +1223,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             crate::tail::before(a.string(0)?, n(1).unwrap_or(0), n(2)).map(|v| to_host(&v)).map_err(HostError::new)
         })
         // Finch: GigaCode CLI's session logs (src/gigacode.rs), read off the UI thread.
+        .function("sessionLogStatus", |_| Ok(to_host(&crate::diagnostics::status())))
         .function("recoverySnapshot", reader(reads.clone(), "recovery", |s| &s.recovery))
         .async_function("searchSessions", |a| {
             let folder = a.string(0)?.to_owned();
