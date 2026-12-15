@@ -2744,7 +2744,9 @@ impl AppWindow {
     fn agent_argv(argv: Option<Vec<String>>, task: Option<&str>, on: Option<&str>) -> Option<Vec<String>> {
         let task = task.map(str::trim).filter(|t| !t.is_empty());
         argv.filter(|a| !a.is_empty()).map(|mut cmd| {
-            cmd.extend(task.map(str::to_owned));
+            if let Some(task) = task {
+                cmd.extend(task_args(&cmd, task));
+            }
             if on.is_some() {
                 return crate::remote_shell::launch(cmd);
             }
@@ -6004,6 +6006,18 @@ fn startup_layout(saved: Option<String>, chosen: bool) -> Option<String> {
     }
 }
 
+/// Finch: how a first task joins an agent's command. GigaCode CLI and Qwen Code take a bare
+/// prompt as a one-shot run (answer, then exit to the shell); `-i` runs it and stays in the
+/// session. Other agents (Claude Code, Codex) start a session with a bare prompt.
+fn task_args(cmd: &[String], task: &str) -> Vec<String> {
+    let base = |a: &String| a.rsplit('/').next().unwrap_or(a).to_ascii_lowercase();
+    let gigacode = cmd.iter().any(|a| {
+        let b = base(a);
+        b.starts_with("gigacode") || b == "gcli" || b == "qwen" || a.contains("/qwen-code/")
+    });
+    if gigacode { vec!["-i".into(), task.to_owned()] } else { vec![task.to_owned()] }
+}
+
 /// Finch: the notification list, newest first, at most `INBOX_MAX` lines,
 /// in shared state so every mod (the bell, the list) sees it and it lasts a restart.
 const INBOX_MAX: usize = 50;
@@ -6013,6 +6027,18 @@ fn inbox_add(entry: Value) {
     list.insert(0, entry);
     list.truncate(INBOX_MAX);
     mods::set_shared("finch.inbox".into(), Value::Array(list));
+}
+
+#[cfg(test)]
+mod task_args_tests {
+    #[test]
+    fn gigacode_keeps_its_session_after_the_first_task() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(super::task_args(&v(&["gigacode"]), "do it"), ["-i", "do it"]);
+        assert_eq!(super::task_args(&v(&["env", "FINCH_TASK=c1", "/opt/bin/gigacode", "-m", "Max"]), "x"), ["-i", "x"]);
+        assert_eq!(super::task_args(&v(&["qwen"]), "x"), ["-i", "x"]);
+        assert_eq!(super::task_args(&v(&["claude"]), "x"), ["x"]);
+    }
 }
 
 #[cfg(test)]
