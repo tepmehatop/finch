@@ -68,12 +68,31 @@ fn continued(command: &[String], prefix: usize, session: Option<&str>) -> Vec<St
         let (flag, value) = arg.split_once('=').map_or((arg.as_str(), None), |(k, v)| (k, Some(v)));
         let mut take = || value.or_else(|| args.next().map(String::as_str));
         match flag {
+            "--" => break,
             "--continue" | "-c" => (),
             "--resume" | "-r" | "--session-id" => selected = take(),
             "-i" | "--prompt-interactive" | "-p" | "--prompt" => {
                 if let Some(id) = take().and_then(|s| s.strip_prefix("/resume ")) {
                     slash = true;
                     selected = Some(id);
+                }
+            }
+            // 0.8.0 appended the initial task as a bare argument, including
+            // the slash command used by older builds without --resume.
+            _ if arg.starts_with("/resume ") => {
+                slash = true;
+                selected = arg.strip_prefix("/resume ");
+            }
+            _ if !arg.starts_with('-') => {
+                // Keep option values (e.g. -m Max), never a positional prompt.
+                if out.len() > prefix
+                    && out.last().is_some_and(|prev| {
+                        prev.starts_with('-')
+                            && !prev.contains('=')
+                            && !matches!(prev.as_str(), "--yolo" | "-y" | "--debug" | "-d" | "--sandbox" | "-s")
+                    })
+                {
+                    out.push(arg.clone());
                 }
             }
             _ => out.push(arg.clone()),
@@ -112,7 +131,7 @@ fn foreground_command(fg: &Foreground, title: &str, session: Option<&str>) -> Op
     session.map(|id| continued(&[app.into()], 1, Some(id)))
 }
 
-pub fn argv(t: &Terminal, shell: &[String]) -> Option<Vec<String>> {
+pub fn argv(t: &Terminal, shell: &[String], fallback_shell: bool) -> Option<Vec<String>> {
     let fg = t.foreground.as_ref().or(t.lost_foreground.as_ref());
     if fg.is_some_and(crate::foreground::shell_root) {
         return None;
@@ -122,6 +141,19 @@ pub fn argv(t: &Terminal, shell: &[String]) -> Option<Vec<String>> {
         Some((cmd, prefix)) => continued(cmd, prefix, session),
         None => foreground_command(fg?, &t.title, session)?,
     };
+    // Desktop launchers sometimes omit SHELL. Only reuse a standard shell,
+    // never an arbitrary saved executable or the original shell script.
+    if cfg!(unix)
+        && fallback_shell
+        && let Some(previous) = t.argv.first()
+        && matches!(
+            previous.as_str(),
+            "/bin/bash" | "/usr/bin/bash" | "/bin/zsh" | "/usr/bin/zsh" | "/usr/bin/fish" | "/bin/fish"
+        )
+        && Path::new(previous).is_file()
+    {
+        return platform::agent_shell(std::slice::from_ref(previous), command);
+    }
     platform::agent_shell(shell, command)
 }
 
@@ -223,7 +255,7 @@ mod tests {
     }
 
     fn resume(t: &Terminal) -> Vec<String> {
-        let a = argv(t, &["/bin/zsh".into(), "-l".into()]).unwrap();
+        let a = argv(t, &["/bin/zsh".into(), "-l".into()], false).unwrap();
         assert_eq!(&a[..4], ["/bin/zsh", "-lic", r#""$@"; exec "$0" -li"#, "/bin/zsh"]);
         a[4..].to_vec()
     }
@@ -234,7 +266,7 @@ mod tests {
         assert_eq!(resume(&lost("codex", &["codex"], "", None)), ["codex", "resume", "--last"]);
         assert_eq!(resume(&lost("gigacode", &["gigacode"], "", None)), ["gigacode", "--continue"]);
         for t in [lost("vim", &["vim"], "", None), lost("sh", &["sh"], "GigaCode", Some("old"))] {
-            assert!(argv(&t, &["/bin/bash".into()]).is_none());
+            assert!(argv(&t, &["/bin/bash".into()], false).is_none());
         }
     }
 
@@ -252,6 +284,16 @@ mod tests {
         assert_eq!(resume(&t), ["gcli", "--resume", "selected"]);
         let t = lost("gigacode", &["gigacode", "-i", "/resume selected"], "", None);
         assert_eq!(resume(&t), ["gigacode", "-i", "/resume selected"]);
+    }
+
+    #[test]
+    fn updating_from_080_drops_a_bare_task_but_retains_the_session() {
+        let t = lost("gigacode", &["gigacode", "-m", "Max", "do this once"], "", Some("saved"));
+        assert_eq!(resume(&t), ["gigacode", "-m", "Max", "--resume", "saved"]);
+        let t = lost("gigacode", &["gigacode", "/resume selected"], "", None);
+        assert_eq!(resume(&t), ["gigacode", "-i", "/resume selected"]);
+        let t = lost("gigacode", &["gigacode", "--yolo", "once"], "", Some("s"));
+        assert_eq!(resume(&t), ["gigacode", "--yolo", "--resume", "s"]);
     }
 
     #[test]
@@ -277,6 +319,6 @@ mod tests {
         .to_vec();
         assert_eq!(resume(&t), ["env", "FINCH_TASK=c1", "gigacode-qa", "-m", "$(false)", "--resume", "s1"]);
         t.argv[2] = "echo something".into();
-        assert!(argv(&t, &["/bin/bash".into()]).is_none());
+        assert!(argv(&t, &["/bin/bash".into()], false).is_none());
     }
 }
