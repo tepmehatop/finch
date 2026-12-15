@@ -566,6 +566,10 @@ export function fileTail(path: string, from?: number | null, max?: number): { li
  * paging back. Page again from `start`. */
 export function fileBefore(path: string, before: number, max?: number): { lines: string[]; start: number };
 /** Finch: one of a folder's GigaCode CLI sessions (newest first in `gigacodeSessions`). */
+export interface SessionHit { id: string; folder: string; agent: string; modified: number; user: boolean; snippet: string; hits: number; branch: string }
+/** Empty folder searches all local projects. No history is uploaded. */
+export function searchSessions(folder: string, query: string): Promise<{ items: SessionHit[]; more: boolean; skipped: number }>;
+export function recoverySnapshot(): { at?: number; layout?: string; projects: number; sessions: {id?: string; folder: string; tab: string; space: string; terminal: string; label: string; agent: string; active?: string; state: string}[] } | null;
 export interface GigacodeSession { id: string; path: string; modified: number; size: number; first: string; branch: string | null }
 /** Finch: the GigaCode sessions of `folder` (from `~/.gigacode/projects/<folder>/chats`), newest
  * first, at most `limit` (default 40), each with the first thing the person asked. Off the UI thread. */
@@ -586,10 +590,10 @@ export function gigacodeLogOf(pid: number): string | null;
 /** Finch: copies session `id` into `folder`'s GigaCode sessions (a new worktree), so
  * `gigacode --resume <id>` started there continues it. Resolves with the copy's path. */
 export function gigacodeCarry(id: string, folder: string): Promise<string>;
-/** Finch: keeps a screenshot for an agent in `folder`/.finch/shots (git-ignored): the clipboard's
+/** Finch: keeps a screenshot for an agent in `folder`/tmp/finch-shots (git-ignored): the clipboard's
  *  image, or `file` (a dropped image). null when the clipboard holds no image. `path` is the
- *  project file to give the agent, `preview` an app-relative copy for `image()`. */
-export function keepScreenshot(folder: string, file?: string): { path: string; preview: string } | { error: string } | null;
+ *  project file, `rel` its relative path. An empty folder only stages a preview for `image()`. */
+export function keepScreenshot(folder: string, file?: string): { path: string; preview?: string; rel?: string } | { error: string } | null;
 /** Finch: saves the clipboard's image into `dir` (made if missing) as `image-<time>.png|jpg`, for
  *  the Markdown editor. null when the clipboard holds no image. */
 export function saveClipboardImage(dir: string): { path: string; name: string } | { error: string } | null;

@@ -12,7 +12,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, Scrollbar, TextView, TextareaState, Textarea } from "gpui-base";
-import { theme, props, terminals, agents, hc, run, exec, home, readTextFile, pickFiles, fileTail, fileBefore, recentFiles, checking, settings, window, tr, shared, setShared, notify } from "finch";
+import { theme, props, terminals, agents, hc, run, exec, home, readTextFile, pickFiles, gigacodeLogById, keepScreenshot, fileTail, fileBefore, recentFiles, checking, settings, window, tr, shared, setShared, notify } from "finch";
 import { decodeLines, decodeJson, fold, summary, clip } from "./decode.js";
 
 const KEEP = 300; // blocks held while following the end
@@ -87,6 +87,19 @@ export default class Chat extends View {
     this.note = null;
     this.scroll = ScrollHandle.new();
     this.input = TextareaState.new({ placeholder: tr("Message the agent… (⌘↵ or Ctrl+↵ sends)"), rows: 3 });
+    this.input.on("paste_other", (_e, cx) => cx.spawn(async (cx) => {
+      const term = this.term();
+      const folder = term?.foreground?.cwd || term?.cwd;
+      if (!folder || this.address.includes("/")) {
+        notify({ title: "Select a running local agent.", level: "warning" }); return;
+      }
+      const shot = keepScreenshot(folder);
+      if (!shot) return;
+      if (shot.error) { notify({ title: "Image not pasted", body: shot.error, level: "warning" }); return; }
+      const prefix = ["gigacode", "qwen"].includes(kindOf(term)) || term.foreground?.session_id ? "@" : "";
+      this.input.replace(prefix + shot.rel + " ");
+      cx.notify();
+    }));
     this.input.on("submit", (_e, cx) => this.send(cx));
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -151,6 +164,10 @@ export default class Chat extends View {
   // GigaCode built on it) keeps per process: <base>/sessions/<pid>.json. The
   // process is the terminal's foreground program or its child (a relaunch).
   async sessionOf(term) {
+    if (term.foreground?.session_id) {
+      this.sid = term.foreground.session_id;
+      return this.sid;
+    }
     const fg = term.foreground?.pid;
     if (!fg || this.kind === "claude") return null;
     // Read every time: /clear starts a new session in the same process.
@@ -200,7 +217,7 @@ export default class Chat extends View {
     if (id) {
       const own = files.find((f) => idOf(f.path) === id) ?? files.find((f) => f.path.includes(id));
       // A known session: its log or nothing yet (it appears with the first message).
-      if (own || this.sid) return own?.path ?? null;
+      if (own || this.sid) return own?.path ?? gigacodeLogById(id) ?? null;
     }
     const claims = shared(CLAIMS) ?? {};
     const live = new Set(terminals().map((t) => t.address));

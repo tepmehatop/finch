@@ -14,6 +14,7 @@
 //! Logs of 20-hour sessions run to tens of megabytes: each file is read once
 //! and then only from where the last read stopped (`CACHE`), off the UI thread.
 
+pub mod search;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};

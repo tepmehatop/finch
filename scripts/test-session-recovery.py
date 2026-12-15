@@ -5,6 +5,7 @@
 import getpass
 import json
 import os
+import re
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -16,6 +17,11 @@ def test_window(home, archive):
     mac = sys.platform == "darwin"
     sp.run(["tar", "-xzf", archive, "-C", home], check=True)
     app = home / ("Finch Closed.app/Contents/MacOS/Finch" if mac else "finch-closed/finch")
+    if not mac:
+        version = (app.parent / "VERSION").read_text().strip()
+        assert app.with_name(f"finch-{version}").samefile(app)
+        assert archive.endswith(f"-{version}.tar.gz")
+        assert version in sp.check_output([app, "--version"], text=True)
     hc = app.with_name("hc")
     project = home / "project"
     config = home / "config/finch"
@@ -39,11 +45,13 @@ exit $?
 """)
     launcher.chmod(0o700)
     (home / "cli").write_text(r"""id=$HC_TERMINAL_ID
-printf '{"pid":%s,"sessionId":"proof-%s"}' "$$" "$id" > "$HOME/.gigacode/sessions/$$.json"
+sid=proof-$id
+case "$*" in *--resume*) for last in "$@"; do :; done; sid=$last;; esac
+printf '{"pid":%s,"sessionId":"%s"}' "$$" "$sid" > "$HOME/.gigacode/sessions/$$.json"
 printf '\033]0;GigaCode - demo\007'
 printf 'Finch recovery test  |  terminal %s\nArguments: %s\n' "$id" "$*"
 printf '%s\n' "$PWD" "$*" >> "$HOME/$id.log"
-while read line; do printf 'Received %s: %s\n' "$id" "$line"; done
+while read line; do if [ "$line" = exit-now ]; then exit; fi; printf 'Received %s: %s\n' "$id" "$line"; done
 """)
 
     def run(*args, check=True):
@@ -93,6 +101,10 @@ while read line; do printf 'Received %s: %s\n' "$id" "$line"; done
             args = dict(name=name, folder=str(project), argv=["gigacode", "-m", "test"], task="first")
             tabs.append(query(app, "do", cmd, json.dumps(args))["terminal"])
         wait("both session IDs on disk", saved)
+        def checkpoint():
+            snapshot = config / "recovery.json"
+            return snapshot.exists() and {s["id"] for s in json.loads(snapshot.read_text())["sessions"]} == {"proof-"+t for t in tabs}
+        wait("window checkpoint", checkpoint)
         before = pids()
         close()
         start()
@@ -116,6 +128,71 @@ while read line; do printf 'Received %s: %s\n' "$id" "$line"; done
             print("Resumed and received input", t, rows[-1])
         if len(sys.argv) > 2:
             run(app, "shot", Path(sys.argv[2]).resolve())
+        wait("confirmed IDs in window", checkpoint)
+        if not mac:
+            # Xvfb's own clipboard. Do not touch a developer's system clipboard.
+            if os.environ.get("FINCH_TEST_XVFB"):
+                image = app.parent / "finch.png"
+                sp.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", image], check=True, env=env)
+                wait("clipboard owner", lambda: sp.run(
+                    ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"],
+                    capture_output=True, env=env, timeout=5).stdout == image.read_bytes())
+                wait("foreground session", lambda: any(s["active"] == tabs[1] for s in
+                     query(app, "do", "session.status")["sessions"]))
+                run(app, "do", "terminal.paste")
+                wait("image on disk", lambda: len(list(project.glob("tmp/finch-shots/*.png"))) == 1)
+                shot = next(project.glob("tmp/finch-shots/*.png"))
+                assert shot.read_bytes() == image.read_bytes()
+                wait("relative image reference", lambda: "@" + str(shot.relative_to(project)) in run(hc, "read", tabs[1]).stdout)
+                print("Verified local image paste in project", shot.name)
+        close()
+        # The desktop killed only the agent. The core and its shell remain alive.
+        query(hc, "--json", "send", tabs[0], "exit-now")
+        for _ in range(50):
+            term = query(hc, "--json", "get", tabs[0])
+            if (term.get("foreground") or {}).get("pid") == term["pid"]:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError("Agent never returned to shell")
+        start()
+        def status():
+            return query(app, "do", "session.status")["sessions"]
+        wait("both conversations after agent-only loss",
+             lambda: len(status()) == 2 and all(s["state"] == "restored" for s in status()))
+        rows = status()
+        recovered = next(s["active"] for s in rows if s["id"] == "proof-" + tabs[0])
+        assert recovered != tabs[0] and len(visible()) == 3, rows
+        query(hc, "--json", "send", recovered, "Продолжить")
+        wait("recovered agent answers", lambda: f"Received {recovered}: Продолжить" in run(hc, "read", recovered).stdout)
+        print("Resumed the missing agent while the shell stayed alive", recovered)
+        logs = home / ".gigacode/projects" / re.sub("[^a-zA-Z0-9]", "-", str(project)) / "chats"
+        logs.mkdir(parents=True, exist_ok=True)
+        data = [json.dumps(dict(type=who, cwd=str(project), message={"parts":[{"text":message}]}))
+                for who, message in [("user", "Review the code"), ("assistant", "Ошибка E0425 in src/main.rs")]]
+        (logs / "earlier-chat.jsonl").write_text("\n".join(data) + "\n")
+        for cmd in ["session.recovery", "session.history"]:
+            args = [json.dumps({"query":"ошибка"})] if cmd.endswith("history") else []
+            run(app, "do", cmd, *args)
+            time.sleep(1)
+            ui = query(app, "status")
+            assert not ui["errors"] and "session-center" in ui["overlays"], ui
+            if len(sys.argv)>2:
+                run(app, "shot", Path(sys.argv[2]).resolve().with_name(cmd + ".png"))
+            run(app, "do", "overlay.close")
+        args = json.dumps({"folder":str(project), "id":"proof-"+tabs[0]})
+        assert query(app, "do", "session.resume", args)["terminal"] == recovered
+        assert len(visible()) == 3
+        print("Session center, search and focus without duplication passed")
+        original = next(s for s in rows if s["terminal"] == tabs[1])
+        query(app, "do", "tab.close", json.dumps({"id": original["tab"], "confirmed": True}))
+        wait("removed tab", lambda: tabs[1] not in visible())
+        wait("old terminal gone", lambda: all(s["active"] != tabs[1] for s in status()))
+        result = query(app, "do", "session.restore")
+        assert result.get("restored", 0) > 0, result
+        wait("restored closed tab", lambda: len(visible()) == 3 and all(s["state"] == "restored" for s in status()))
+        assert recovered in visible()
+        print("Layout restored a missing conversation and kept the new tab")
         close()
     finally:
         if window and window.poll() is None:

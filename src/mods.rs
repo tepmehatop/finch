@@ -617,6 +617,7 @@ pub struct Snapshot {
     /// Every pane: { pane, terminal, tab, title, cwd, branch, status, app, focused, zoomed }.
     pub panes: Value,
     pub terminals: Value,
+    pub recovery: Value,
     pub focused: Value,
     /// Floating blocks by id: { edge, align, vertical }.
     pub floats: Value,
@@ -627,7 +628,7 @@ pub struct Snapshot {
 impl Default for Snapshot {
     /// Lists start empty, never null, so mods can map over them right away.
     fn default() -> Self {
-        Snapshot { layout: Value::Null, spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
+        Snapshot { recovery: Value::Null, layout: Value::Null, spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
     }
 }
 
@@ -711,6 +712,9 @@ pub fn terminal_address(word: &str, source: &str) -> Option<String> {
 
 pub fn publish_floats(v: Value) -> bool {
     publish("floats", |s| (std::mem::replace(&mut s.floats, v.clone()), v))
+}
+pub fn publish_recovery(v: Value) -> bool {
+    publish("recovery", |s| (std::mem::replace(&mut s.recovery, v.clone()), v))
 }
 pub fn publish_window(v: Value) -> bool {
     publish("window", |s| (std::mem::replace(&mut s.window, v.clone()), v))
@@ -1219,6 +1223,12 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             crate::tail::before(a.string(0)?, n(1).unwrap_or(0), n(2)).map(|v| to_host(&v)).map_err(HostError::new)
         })
         // Finch: GigaCode CLI's session logs (src/gigacode.rs), read off the UI thread.
+        .function("recoverySnapshot", reader(reads.clone(), "recovery", |s| &s.recovery))
+        .async_function("searchSessions", |a| {
+            let folder = a.string(0)?.to_owned();
+            let query = a.string(1)?.to_owned();
+            Ok(off_thread(move || Ok(crate::gigacode::search::find(&folder, &query))))
+        })
         .async_function("gigacodeSessions", |a| {
             let folder = a.string(0)?.to_owned();
             let limit = a.get(1).and_then(|v| match v { HostValue::Number(n) if *n >= 1.0 => Some(*n as usize), _ => None }).unwrap_or(40);

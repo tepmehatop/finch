@@ -296,6 +296,13 @@
             "description": "The foreground process group's leader.",
             "format": "int32",
             "type": "integer"
+          },
+          "session_id": {
+            "description": "Finch: the session confirmed by this process or its child, independent of launch arguments.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

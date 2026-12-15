@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "overlay": { "width": 760, "height": 570 },
+  "palette": [
+    { "title": "Search conversations", "command": "session.history", "words": "history search messages диалоги история поиск по сообщениям" },
+    { "title": "Session recovery", "command": "session.recovery", "words": "restore layout recover восстановить сессии раскладка" }
+  ]
+}

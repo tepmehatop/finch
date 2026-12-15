@@ -164,6 +164,8 @@ pub struct TerminalView {
     selection_scroll: Option<Task<()>>,
     /// The terminal's folder, for links to relative paths.
     pub cwd: Option<PathBuf>,
+    /// Local agent image syntax. None keeps the shell's normal Ctrl+V.
+    pub agent_image: Option<bool>,
     pub link_handlers: Rc<RefCell<links::Handlers>>,
     /// The link under the pointer while the link modifier is held.
     link: Option<LinkTarget>,
@@ -318,6 +320,7 @@ impl TerminalView {
             selection_pointer: Point::default(),
             selection_scroll: None,
             cwd: None,
+            agent_image: None,
             link_handlers: Rc::default(),
             link: None,
             right_click_to_program: false,
@@ -722,6 +725,19 @@ impl TerminalView {
     /// gets each file copied there first (`hc put`), and its path there.
     fn dropped(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
         if !self.address.contains('/') {
+            if self.agent_image.is_some() && !paths.is_empty() && paths.iter().all(|p| {
+                p.extension().and_then(|v| v.to_str()).is_some_and(|ext|
+                    matches!(ext.to_lowercase().as_str(), "png" | "jpg" | "jpeg" | "tiff" | "tif" | "bmp" | "webp"))
+            }) {
+                for path in paths {
+                    let shot = self.cwd.as_deref().and_then(Path::to_str).zip(path.to_str())
+                        .ok_or_else(|| "The agent's working folder is unavailable.".to_owned())
+                        .and_then(|(folder, path)| crate::shots::keep_file(folder, path))
+                        .map(|v| v["rel"].as_str().unwrap_or_default().to_owned());
+                    self.paste_shot(shot, cx);
+                }
+                return;
+            }
             let paths = stage_temporary_screenshot(&paths).unwrap_or(paths);
             return self.paste_paths(paths.iter().map(|p| p.to_string_lossy().into_owned()));
         }
@@ -799,6 +815,8 @@ impl TerminalView {
         let Some(item) = cx.read_from_clipboard() else { return };
         if let Some(paths) = copied_files(&item) {
             self.dropped(paths, cx);
+        } else if self.local_image(&item, cx) {
+            // Already pasted the project-relative path.
         } else if let Some(text) = item.text() {
             let bytes = self.grid.borrow().vt.paste_bytes(&text);
             self.send(&bytes);
@@ -819,14 +837,34 @@ impl TerminalView {
         }
     }
 
-    /// An agent on another machine reads that machine's clipboard, so this
-    /// one's image goes there as a file, and its path is pasted. A local
-    /// program reads the clipboard itself: nothing to do.
-    fn send_image(&self, cx: &mut Context<Self>) -> bool {
-        if !self.address.contains('/') {
-            return false;
+    fn paste_shot(&self, shot: Result<String, String>, cx: &mut Context<Self>) {
+        match shot {
+            Ok(rel) => {
+                let prefix = if self.agent_image == Some(true) { "@" } else { "" };
+                let bytes = self.grid.borrow().vt.paste_bytes(&format!("{prefix}{rel} "));
+                self.send(&bytes);
+            }
+            Err(body) => cx.emit(TerminalEvent::Notice { title: crate::i18n::tr("Image not pasted"), body }),
         }
-        let Some(path) = cx.read_from_clipboard().and_then(|item| image_file(&item)) else { return false };
+    }
+
+    fn local_image(&self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
+        if self.agent_image.is_none() || self.address.contains('/') { return false; }
+        let Some(image) = item.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(i) => Some(i),
+            _ => None,
+        }) else { return false };
+        let shot = self.cwd.as_deref().ok_or_else(|| "The agent's working folder is unavailable.".to_owned())
+            .and_then(|cwd| crate::shots::project_image(cwd, &image.bytes));
+        self.paste_shot(shot, cx);
+        true
+    }
+
+    fn send_image(&self, cx: &mut Context<Self>) -> bool {
+        if self.agent_image.is_none() && !self.address.contains('/') { return false; }
+        let Some(item) = cx.read_from_clipboard() else { return false };
+        if !self.address.contains('/') { return self.local_image(&item, cx); }
+        let Some(path) = image_file(&item) else { return false };
         self.put_there(vec![path], true, cx);
         true
     }

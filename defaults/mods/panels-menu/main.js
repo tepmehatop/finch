@@ -59,6 +59,10 @@ export default class PanelsMenu extends View {
         .child(div().flex_1().child(label))))
       // Finch: actions, not panels: a screenshot for the focused agent (mods/shot).
       .child(div().h(1).mx(4).my(4).flex_none().bg(t.border))
+      .children([["history", "Search conversations", "frame/welcome/messages.svg"], ["recovery", "Session recovery", "frame/welcome/layers.svg"]].map(([id, label, icon]) =>
+        h_flex().id("pm-" + id).h(31).px(9).gap(10).rounded(7).items_center().cursor_pointer().text_color(t.foreground)
+          .hover((s) => s.bg(t.selected)).on_click(() => { close(); run("session." + id); })
+          .child(svg(icon).size(14).text_color(t.muted)).child(div().flex_1().child(label))))
       .child(h_flex().id("pm-shot").h(31).px(9).gap(10).rounded(7).items_center().cursor_pointer().text_color(t.foreground)
         .hover((s) => s.bg(t.selected))
         .on_click(() => {

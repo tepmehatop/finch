@@ -282,7 +282,8 @@ paths start at your current folder. Prefer explicit paths for remote work.
   every OS, including after a host shutdown. On macOS, shutdown warnings
   preserve kept programs even if they catch a signal and exit with a code;
   on Linux, systemd stops the core before its holders. Ordinary exits and
-  explicit kills remain final. Set `restore_screen = true` in
+  explicit kills remain final. The optional `foreground.session_id` is the native
+  GigaCode or Qwen session confirmed by that process or its child. Set `restore_screen = true` in
   `~/.config/finch-core/config.toml` (Windows: `%APPDATA%\finch-core\config.toml`)
   to show the lost program's last saved screen above its replacement, separated
   by a divider. It defaults to false and applies at the next recovery. On Windows,

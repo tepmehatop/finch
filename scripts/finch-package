@@ -7,7 +7,7 @@
 #   full   x86_64-apple-darwin   -> dist/finch-full-macos-x86_64.tar.gz    (Finch.app)
 #   closed aarch64-apple-darwin  -> dist/finch-closed-macos-aarch64.tar.gz (Finch Closed.app)
 #   closed x86_64-apple-darwin   -> dist/finch-closed-macos-x86_64.tar.gz  (Finch Closed.app)
-#   closed x86_64-unknown-linux-gnu -> dist/finch-closed-linux-x86_64.tar.gz (finch-closed/)
+#   closed x86_64-unknown-linux-gnu -> dist/finch-closed-linux-x86_64-<version>.tar.gz (finch-closed/)
 #
 # Unlike Finch's scripts/package, the core ships inside the package (the app
 # finds hc next to itself first, src/edition.rs), so nothing has to be
@@ -73,10 +73,13 @@ beta=""; [[ ${FINCH_BETA:-} == 1 ]] && beta="-beta"
 out="dist/finch-$edition$beta-$target.tar.gz"
 
 if [[ $os == linux ]]; then
+  out="dist/finch-$edition-$target-$version.tar.gz"
   name="finch-$edition"
   dir="$work/$name"
   mkdir -p "$dir"
+  printf '%s\n' "$version" > "$dir/VERSION"
   cp "$app_bin/finch" "$dir/finch"
+  ln -s finch "$dir/finch-$version"
   cp "$hc_src" "$dir/finch-core"
   ln -s finch-core "$dir/hc"
   cp assets/finch/finch-icon.svg "$dir/finch.svg"

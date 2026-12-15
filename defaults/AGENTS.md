@@ -600,6 +600,9 @@ The main ones:
   children and keeps children started with `--outlive-parent` running.
   On cores older than 0.1.13, Finch ends hidden children too, stopping at
   children with a pane or `finch.space` label.
+- Local history and recovery use `session.history {folder?, query?}`,
+  `session.recovery`, `session.status`, `session.restore` and
+  `session.resume {folder, id, agent?, space?}`. Restore merges tabs and preserves newer work.
 - Terminals: `terminal.open {argv?, folder?, place?, name?}` (`folder` sets the
   starting directory for tabs and right/down splits, with or without `argv`),
   `terminal.kill {terminal}` (ends the sub-agent tree, stopping at children with a
@@ -612,7 +615,8 @@ The main ones:
   Cmd+A on macOS, no default on Linux/Windows), `terminal.copy`, `terminal.paste` (copied
   files, such as Finder's or a clipboard manager's image, as if dropped; an image
   alone as `terminal.paste_image` pastes it), `terminal.paste_image` (Ctrl+V: an
-  image, into a terminal on another machine: copied there, its path pasted; on
+  image in a local agent goes in its working folder under `tmp/finch-shots`.
+  On another machine the image is copied there and its path pasted. On
   Windows, clipboard text is pasted; otherwise Ctrl+V goes to the program, which
   reads the clipboard itself). TIFF and BMP clipboard
   images are converted to PNG before sending,

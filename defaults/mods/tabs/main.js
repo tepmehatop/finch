@@ -212,7 +212,7 @@ export default class Tabs extends View {
         return el.when(Boolean(current), e => e.child(panelButton(current[0], current[1], current[2])))
           .child(h_flex().id("panel-more").h(26).px(8).gap(4).flex_none().items_center().rounded(6).text_size(12).text_color(t.muted)
             .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-            .on_click(() => openOverlay({ mod: "panels-menu", kind: "popup", width: 220, height: 80 + 31 * MORE.filter(([id]) => extra(id)).length, props: {} }))
+            .on_click(() => openOverlay({ mod: "panels-menu", kind: "popup", width: 220, height: 142 + 31 * MORE.filter(([id]) => extra(id)).length, props: {} }))
             .child("More").child(div().text_size(10).child("▾")));
       })
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))

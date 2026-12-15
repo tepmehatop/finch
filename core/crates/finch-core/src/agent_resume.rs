@@ -245,6 +245,7 @@ mod tests {
             name: name.into(),
             argv: command.iter().map(|a| a.to_string()).collect(),
             cwd: "/w".into(),
+            session_id: None,
         });
         t.title = title.into();
         t.agent_session = session.map(str::to_owned);

@@ -182,7 +182,7 @@ mod tests {
         let new = crate::terminals::NewTerminal { argv: vec!["sh".into()], cwd: "/".into(), ..Default::default() };
         let id = r.create(new, 0).unwrap();
         let mut t = r.terminals.remove(&id).unwrap();
-        t.foreground = Some(Foreground { pid: 1, name: name.into(), argv: argv.iter().map(|a| a.to_string()).collect(), cwd: "/".into() });
+        t.foreground = Some(Foreground { pid: 1, name: name.into(), argv: argv.iter().map(|a| a.to_string()).collect(), cwd: "/".into(), session_id: None });
         t
     }
 

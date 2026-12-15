@@ -103,7 +103,7 @@ jobs:
             pkg-config clang libclang-dev \
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libvulkan-dev libfontconfig-dev libfreetype-dev \
-            xvfb xauth mesa-vulkan-drivers fonts-dejavu-core
+            xvfb xauth xclip mesa-vulkan-drivers fonts-dejavu-core
       - name: Version matches the tag
         if: github.ref_type == 'tag'
         run: |
@@ -132,8 +132,8 @@ jobs:
         if: matrix.os == 'linux'
         timeout-minutes: 5
         run: |
-          xvfb-run -a -s '-screen 0 1600x1000x24' \
-            python3 scripts/test-session-recovery.py dist/finch-closed*-linux-x86_64.tar.gz
+          FINCH_TEST_XVFB=1 xvfb-run -a -s '-screen 0 1600x1000x24' \
+            python3 scripts/test-session-recovery.py dist/finch-closed-linux-x86_64-*.tar.gz
 
   release:
     needs: build

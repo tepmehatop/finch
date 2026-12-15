@@ -63,6 +63,9 @@ fi
             let reg: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             tabs.iter().all(|t| reg["terminals"][&t[1..]]["agent_session"] == format!("{prefix}-{t}"))
         });
+        for t in &tabs {
+            assert_eq!(get(&s, t)["foreground"]["session_id"], format!("{prefix}-{t}"));
+        }
         let status = s.json(&["server", "status"]);
         unsafe { libc::kill(status["pid"].as_i64().unwrap() as i32, signal) };
         wait_until("core gone", || !s.connect_ok());

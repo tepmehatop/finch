@@ -9,6 +9,7 @@ mod floats;
 mod movable;
 mod pane_drag;
 mod pane_size;
+mod recovery;
 mod titlebar;
 
 use crate::layout::{Axis, Background as Paint, Content, Divider, Fit, HeaderContent, Kind, Line, Node, PaneFrame, Size as Span};
@@ -107,7 +108,11 @@ pub fn shell() -> String {
             .find(|exe| exe.is_file())
             .map_or_else(|| "powershell.exe".into(), |exe| exe.to_string_lossy().into_owned());
     }
-    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into())
+    std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| {
+        // A desktop launcher may omit SHELL. Use an interactive profile for agent launches.
+        let default = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/bash" };
+        if std::path::Path::new(default).is_file() { default.into() } else { "/bin/sh".into() }
+    })
 }
 
 fn unix_agent_argv(sh: String, cmd: Vec<String>, login: bool) -> Vec<String> {
@@ -467,6 +472,7 @@ pub struct AppWindow {
     /// Core's terminal records by address.
     live: HashMap<String, Value>,
     listed_once: bool,
+    recovery: recovery::Recovery,
     /// Live folders by address (from the shell process).
     cwds: HashMap<String, String>,
     /// When each terminal's repo and branch were last read, and what it was doing.
@@ -589,6 +595,7 @@ impl AppWindow {
             watched: Watched::default(),
             live: HashMap::new(),
             listed_once: false,
+            recovery: recovery::Recovery::load(),
             cwds: HashMap::new(),
             folders_checked: HashMap::new(),
             born: RefCell::new(HashMap::new()),
@@ -2335,6 +2342,10 @@ impl AppWindow {
         let to_program = self.live.get(addr).and_then(|r| r.pointer("/labels/finch.right-click")).and_then(Value::as_str) == Some("program");
         view.update(cx, |v, _| {
             v.cwd = cwd;
+            v.agent_image = self.live.get(addr).filter(|_| !addr.contains('/')).and_then(|rec| {
+                let inline = recovery::agent_key(rec).is_some();
+                (inline || rec["program"]["agent"] == true).then_some(inline)
+            });
             v.link_handlers = self.link_handlers.clone();
             v.right_click_to_program = to_program;
         });
@@ -2408,6 +2419,7 @@ impl AppWindow {
             self.tell_term(&t.view, &t.address, cx);
         }
         self.listed_once = true;
+        self.recovery_tick(window, cx);
         if changed {
             self.sync(window, cx);
         } else if listed {
@@ -3281,6 +3293,24 @@ impl AppWindow {
     fn dispatch(&mut self, name: &str, a: &Value, person: bool, window: &mut Window, cx: &mut Context<Self>) {
         let active_ctx = self.model.active_tab().map(|c| c.id.clone());
         match name {
+            "session.status" => {
+                self.reply = Some(self.recovery.report(&self.live));
+                return;
+            }
+            "session.restore" => {
+                let r = self.restore_previous(window, cx);
+                self.answer(r);
+            }
+            "session.resume" => {
+                let r = self.open_session(Self::arg(a,"folder").unwrap_or_default(), Self::arg(a,"id").unwrap_or_default(),
+                    Self::arg(a,"agent").unwrap_or("gigacode"), Self::arg(a,"space"), true, window);
+                self.answer(r);
+            }
+            "session.history" | "session.recovery" => {
+                self.open_overlay("session-center".into(), json!({"kind":"dialog","mod":"session-center","width":760,"height":570,
+                    "props":{"history": name=="session.history","folder":Self::arg(a,"folder"),"query":Self::arg(a,"query")}}), window, cx);
+                return;
+            }
             // ---- spaces
             "space.new" => {
                 let Some(focus) = Self::focus(a) else { return self.fail("space.new focus is true or false") };

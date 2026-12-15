@@ -17,6 +17,9 @@ pub struct Foreground {
     pub argv: Vec<String>,
     /// Its working directory now (resolved by the OS).
     pub cwd: String,
+    /// Finch: the session confirmed by this process or its child, independent of launch arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 /// The facts about `pid`, if it is still there to read.
@@ -27,7 +30,7 @@ pub fn about(pid: i32) -> Option<Foreground> {
     let argv =
         cmdline.split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
     let cwd = process_cwd(pid)?;
-    Some(Foreground { pid, name, argv, cwd })
+    Some(Foreground { pid, name, argv, cwd, session_id: None })
 }
 
 /// A pseudo console has no foreground group: this is the program the
@@ -89,7 +92,7 @@ pub fn about(pid: i32) -> Option<Foreground> {
         .into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    Some(Foreground { pid, name, argv, cwd })
+    Some(Foreground { pid, name, argv, cwd, session_id: None })
 }
 
 #[cfg(target_os = "macos")]
@@ -99,7 +102,7 @@ pub fn about(pid: i32) -> Option<Foreground> {
     let name = String::from_utf8_lossy(&name[..n.max(0) as usize]).into_owned();
     let cwd = process_cwd(pid)?;
     let (argv, _) = procargs(pid)?;
-    Some(Foreground { pid, name, argv, cwd })
+    Some(Foreground { pid, name, argv, cwd, session_id: None })
 }
 
 #[cfg(target_os = "linux")]
@@ -184,10 +187,18 @@ impl Core {
         if let Some(t) = st.reg.terminals.get_mut(&id)
             && t.program_started_ms == Some(started)
             && t.foreground.as_ref().map(|f| f.pid as u32).or(t.pid) == Some(pid)
-            && t.agent_session.as_ref() != Some(&session)
+            && (t.agent_session.as_ref() != Some(&session)
+                || t.foreground.as_ref().is_some_and(|f| f.session_id.as_ref() != Some(&session)))
         {
-            t.agent_session = Some(session);
+            t.agent_session = Some(session.clone());
+            let event = t.foreground.as_mut().map(|fg| {
+                fg.session_id = Some(session);
+                serde_json::to_value(fg).unwrap_or_default()
+            });
             self.save(&st);
+            if let Some(event) = event {
+                self.emit(&mut st, "foreground", id, event);
+            }
         }
     }
 
@@ -210,7 +221,7 @@ impl Core {
         }
     }
 
-    fn observe_foreground(self: &Arc<Self>, id: u32, now: Option<Foreground>, tick: u64) -> Option<(u32, u64)> {
+    fn observe_foreground(self: &Arc<Self>, id: u32, mut now: Option<Foreground>, tick: u64) -> Option<(u32, u64)> {
         let mut st = self.lock();
         if st.stopping
             || self.restart.load(std::sync::atomic::Ordering::SeqCst)
@@ -226,6 +237,14 @@ impl Core {
             t.first_task_turn = None;
             crate::status::reset(t)
         });
+        if let (Some(next), Some(last)) = (&mut now, &t.foreground)
+            && last.pid == next.pid
+            && last.name == next.name
+            && last.argv == next.argv
+            && !at_shell
+        {
+            next.session_id.clone_from(&last.session_id);
+        }
         let foreground_changed = t.foreground != now;
         if let Some(f) = &now {
             t.last_cwd = Some(f.cwd.clone());
@@ -284,7 +303,8 @@ mod tests {
     #[test]
     fn command_flags_keep_shell_roots_from_clearing_live_status() {
         for shell in ["sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "tcsh"] {
-            let mut root = Foreground { pid: 1, name: shell.into(), argv: vec![shell.into()], cwd: "/".into() };
+            let mut root =
+                Foreground { pid: 1, name: shell.into(), argv: vec![shell.into()], cwd: "/".into(), session_id: None };
             assert!(shell_root(&root), "{shell}");
             for arg in ["-i", "-li", "--login", "--no-config"] {
                 root.argv = vec![shell.into(), arg.into()];
