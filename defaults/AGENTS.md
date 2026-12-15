@@ -139,9 +139,10 @@ the highlighted line shows where it will land.
   it what to show (a file, a folder). Closing a terminal pane ends its
   terminal, and a program exiting closes its pane, even if Finch was closed.
   Terminal panes are kept by their machine's core (`keep: true`). A lost
-  terminal (core crash, reboot, logout) gets a shell in its last folder,
-  with the same address; its original command is never run again. Splits
-  and mod panes stay. An exited or killed terminal is closed, not restarted.
+  terminal (core crash, reboot, logout) keeps its address and last folder.
+  Finch can resume a supported agent there, using the saved session ID for
+  GigaCode or Qwen when available. Ordinary terminals return to a shell.
+  Splits and mod panes stay. Explicitly closed terminals stay closed.
   Focus, zoom, recent spaces, settled tabs and seen attention stay on this screen.
 - Every terminal is a core terminal. Finch labels the ones it starts with
   `finch.space=<id>` and `finch.tab=<id>`. **A terminal with those

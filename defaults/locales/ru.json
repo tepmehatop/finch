@@ -410,6 +410,8 @@
     "Better Files": "Файлы+",
     "Agent questions": "Вопросы агентов",
     "Space folders": "Папки пространств",
+    "Restart an old core after an update": "Перезапускать старое ядро после обновления",
+    "After you install a new version of Finch, reopen it to switch to the bundled core. Terminals and agents keep running.": "После установки новой версии откройте Finch снова, чтобы перейти на новое ядро. Терминалы и агенты продолжат работать.",
     "System notifications": "Системные уведомления",
     "Search everything": "Поиск везде",
     "Mod settings": "Настройки модов",

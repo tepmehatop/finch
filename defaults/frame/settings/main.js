@@ -36,6 +36,7 @@ const EXTRAS = [
   { id: "skillsgate", title: "Skills", about: "Agents' skills: what's installed for each tool, turn one on or off.", on: true },
   { id: "space-folders", title: "Space folders", about: "Folders in the spaces list: drag spaces into colored folders.", on: false, select: ["spaces-stack", "space-folders", "spaces"] },
   { id: "retry", title: "Auto-retry", about: "When GigaCode stops on a provider error, send it \"continue\" a minute later; after a usage limit, at its reset time. The number is how many tries in a row. A red Stop button shows before and after each retry.", on: true },
+  { id: "core-refresh", title: "Restart an old core after an update", about: "After you install a new version of Finch, reopen it to switch to the bundled core. Terminals and agents keep running.", on: true },
   { id: "better-alerts", title: "System notifications", about: "A macOS or Linux notification when an agent needs you or finishes.", on: true },
   { id: "better-search", title: "Search everything", about: "One search for tabs, agents, spaces, files, commands and agent output.", on: true, open: "better-search", key: "⌥⌘P" },
   { id: "better-config", title: "Mod settings", about: "Every mod's own settings in one dialog.", on: true, open: "better-config", key: "⌥⌘," },

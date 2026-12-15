@@ -60,15 +60,17 @@ impl Core {
             let _ = writeln!(io::stderr(), "core: kept terminals waiting for a holder: {e}");
             return;
         }
-        let (shell, restore_screen) = match crate::config::load(&self.paths.config)
-            .and_then(|settings| settings.shell().map(|shell| (shell, settings.restore_screen.unwrap_or(false))))
-        {
-            Ok(settings) => settings,
-            Err(e) => {
-                let _ = writeln!(io::stderr(), "core: kept terminals waiting for a shell: {}", e.message);
-                return;
-            }
-        };
+        let (shell, restore_screen, fallback_shell) =
+            match crate::config::load(&self.paths.config).and_then(|settings| {
+                let fallback = settings.shell.is_none() && std::env::var_os("SHELL").is_none_or(|v| v.is_empty());
+                settings.shell().map(|shell| (shell, settings.restore_screen.unwrap_or(false), fallback))
+            }) {
+                Ok(settings) => settings,
+                Err(e) => {
+                    let _ = writeln!(io::stderr(), "core: kept terminals waiting for a shell: {}", e.message);
+                    return;
+                }
+            };
         let base_env = crate::platform::program_env().await;
         let mut st = self.lock();
         if st.stopping
@@ -109,20 +111,28 @@ impl Core {
                 Some((file, argv, cwd)) => (Some(file), argv, cwd),
                 // Finch: an agent that was running comes back with its latest session.
                 None => {
-                    let argv = crate::agent_resume::argv(t, &shell).unwrap_or_else(|| shell.clone());
+                    let argv = crate::agent_resume::argv(t, &shell, fallback_shell).unwrap_or_else(|| shell.clone());
                     (None, argv, cwd)
                 }
             };
-            let resuming = launch.is_some();
+            // Keep the actual positional launch through another loss, including
+            // a failed spawn. The private OSC helper is always single-use.
+            let agent = launch.is_none() && argv != shell;
+            let resuming = launch.is_some() || agent;
+            t.lost_foreground = None;
+            t.agent_exited = false;
+            if !agent {
+                t.agent_session = None;
+            }
             let (env, scope) = crate::api::terminal_env(&self, id, &cwd, env, resume.as_ref());
             if let Some(resume) = &mut resume {
-                resume.rearmed = resuming;
+                resume.rearmed = launch.is_some();
                 resume.launch = launch;
             }
             t.resume = resume;
             t.scope = Some(scope);
             t.holder = Some(instance);
-            t.argv = shell.clone();
+            t.argv = if agent { argv.clone() } else { shell.clone() };
             t.cwd = cwd.clone();
             t.template = None;
             t.reported = false;

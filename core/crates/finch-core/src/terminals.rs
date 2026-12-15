@@ -146,6 +146,15 @@ pub struct Terminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub(crate) agent_session: Option<String>,
+    /// The initial Finch launcher has returned to an interactive shell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(skip)]
+    pub(crate) agent_exited: bool,
+    /// Finch: what ran in front when its program was lost, for recovery to bring the agent
+    /// back (`foreground` is cleared then: nothing runs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub(crate) lost_foreground: Option<crate::foreground::Foreground>,
 }
 
 impl Terminal {
@@ -318,6 +327,8 @@ impl Registry {
                 foreground: None,
                 afar: Default::default(),
                 agent_session: None,
+                agent_exited: false,
+                lost_foreground: None,
                 template: new.template.map(|t| t.name),
                 first_message: None,
                 holder: None,
@@ -371,7 +382,11 @@ impl Registry {
             t.signal = signal;
             t.reason = Some(reason.into());
             t.finished_ms = (!pending).then_some(now_ms);
-            t.foreground = None;
+            // Finch: a kept terminal comes back; what ran in it tells recovery which agent to resume.
+            let lost = t.foreground.take();
+            if pending && lost.is_some() {
+                t.lost_foreground = lost;
+            }
         }
     }
 
@@ -441,6 +456,9 @@ const PRIVATE: &[&str] = &[
     "afar",
     "last_cwd",
     "restart_env",
+    "agent_session",
+    "agent_exited",
+    "lost_foreground",
     "restart_after_ms",
     "restart_delay_ms",
     "program_started_ms",
