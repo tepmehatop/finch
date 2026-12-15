@@ -159,7 +159,7 @@ pub fn procargs(pid: i32) -> Option<(Vec<String>, Vec<u8>)> {
 /// Turns off every mouse report mode (X10, normal, button, any; SGR, urxvt, UTF-8, pixels).
 const MOUSE_OFF: &[u8] = b"\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l";
 
-fn shell_root(root: &Foreground) -> bool {
+pub(crate) fn shell_root(root: &Foreground) -> bool {
     // Command and script wrappers can share their foreground group with a live agent.
     if root.argv.iter().skip(1).any(|arg| {
         (!arg.starts_with('-') && !arg.starts_with('+'))
@@ -175,6 +175,22 @@ fn shell_root(root: &Foreground) -> bool {
 }
 
 impl Core {
+    // Session files can live on a slow home volume. Never hold the
+    // registry lock during IO or apply the result to a replacement process.
+    async fn note_session(&self, id: u32, pid: u32, started: u64) {
+        let found = tokio::task::spawn_blocking(move || crate::agent_resume::session_of(pid, started)).await;
+        let Ok(Some(session)) = found else { return };
+        let mut st = self.lock();
+        if let Some(t) = st.reg.terminals.get_mut(&id)
+            && t.program_started_ms == Some(started)
+            && t.foreground.as_ref().map(|f| f.pid as u32).or(t.pid) == Some(pid)
+            && t.agent_session.as_ref() != Some(&session)
+        {
+            t.agent_session = Some(session);
+            self.save(&st);
+        }
+    }
+
     /// Keeps every live terminal's `foreground` current, with an event on each change.
     pub async fn watch_foreground(self: Arc<Self>) {
         let ms = std::env::var("HC_FOREGROUND_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
@@ -187,61 +203,77 @@ impl Core {
                 self.reconcile_resume(id);
                 let pgid = self.foreground(id).await;
                 let now = (pgid > 0).then(|| about(pgid)).flatten();
-                let mut st = self.lock();
-                let Some(t) = st.reg.terminals.get_mut(&id).filter(|t| t.is_live()) else {
-                    continue;
-                };
-                let at_shell = crate::platform::foreground_tracks_jobs()
-                    && now.as_ref().is_some_and(|n| Some(n.pid as u32) == t.pid && shell_root(n));
-                let change = (at_shell && (t.status.is_some() || !t.records.is_empty())).then(|| {
-                    t.first_task_turn = None;
-                    crate::status::reset(t)
-                });
-                let foreground_changed = t.foreground != now;
-                if let Some(f) = &now {
-                    t.last_cwd = Some(f.cwd.clone());
-                }
-                t.foreground = now.clone();
-                if change.is_some() || foreground_changed {
-                    self.save_soon();
-                }
-                if let Some(change) = change {
-                    self.status_changed(&mut st, id, change);
-                }
-                if foreground_changed {
-                    self.emit(&mut st, "foreground", id, serde_json::to_value(&now).unwrap_or_default());
-                }
-                // Finch: a program that turned on mouse reports and quit without turning
-                // them off (an agent stopped with Ctrl+C) leaves the shell getting the
-                // wheel as text ("[<65;54;23M"). Back at the shell, they are turned off.
-                if foreground_changed && at_shell {
-                    self.output(&mut st, id, MOUSE_OFF);
-                }
-                // Finch: agents that show their state only on screen (GigaCode, Qwen
-                // Code without title glyphs) are read here, so a state that stays
-                // on screen after the output stops is seen too.
-                // Finch: the session a GigaCode / Qwen Code agent writes, noted for a reboot
-                // (agent_resume.rs): read when the program changes and every ~10 s (/clear).
-                if let Some(t) = st.reg.terminals.get_mut(&id)
-                    && let Some(fg) = t.foreground.as_ref()
-                    && (foreground_changed || tick % 20 == 0)
-                    && crate::title_status::app(t).is_some()
-                {
-                    let session = crate::agent_resume::session_of(fg.pid);
-                    if session.is_some() && session != t.agent_session {
-                        t.agent_session = session;
-                        self.save_soon();
-                    }
-                }
-                let report = st.reg.terminals.get(&id).filter(|t| crate::title_status::reads_screen(t)).and_then(|t| {
-                    let rows = st.screens.get(&id)?.screen_rows();
-                    crate::title_status::infer_screen(t, &rows)
-                });
-                if let Some(report) = report {
-                    self.report_status(&mut st, id, &[report]);
+                if let Some((pid, started)) = self.observe_foreground(id, now, tick) {
+                    self.note_session(id, pid, started).await;
                 }
             }
         }
+    }
+
+    fn observe_foreground(self: &Arc<Self>, id: u32, now: Option<Foreground>, tick: u64) -> Option<(u32, u64)> {
+        let mut st = self.lock();
+        if st.stopping
+            || self.restart.load(std::sync::atomic::Ordering::SeqCst)
+            || crate::platform::host_shutdown_in_progress()
+        {
+            return None;
+        }
+        let t = st.reg.terminals.get_mut(&id).filter(|t| t.is_live())?;
+        let root = t.pid?;
+        let at_shell = crate::platform::foreground_tracks_jobs()
+            && now.as_ref().is_some_and(|n| Some(n.pid as u32) == t.pid && shell_root(n));
+        let change = (at_shell && (t.status.is_some() || !t.records.is_empty())).then(|| {
+            t.first_task_turn = None;
+            crate::status::reset(t)
+        });
+        let foreground_changed = t.foreground != now;
+        if let Some(f) = &now {
+            t.last_cwd = Some(f.cwd.clone());
+        }
+        // An unreadable process (including the last poll at shutdown)
+        // isn't proof the user returned to their shell.
+        if foreground_changed && t.keep {
+            t.lost_foreground = if now.is_none() { t.foreground.take() } else { None };
+            if at_shell {
+                t.agent_exited = true;
+                t.agent_session = None;
+            }
+        }
+        let owner = now.as_ref().map_or(root, |f| f.pid as u32);
+        t.foreground = now;
+        let tracking = t.keep && !at_shell && crate::agent_resume::tracking(t);
+        let started = t.program_started_ms.unwrap_or_default();
+        let starting = t.agent_session.is_none() && crate::runtime::now_ms().saturating_sub(started) < 5000;
+        let lookup = tracking && (foreground_changed || starting || tick.is_multiple_of(4));
+        let event = foreground_changed.then(|| serde_json::to_value(&t.foreground).unwrap_or_default());
+        if foreground_changed && (tracking || at_shell) {
+            self.save(&st);
+        } else if change.is_some() || foreground_changed {
+            self.save_soon();
+        }
+        if let Some(change) = change {
+            self.status_changed(&mut st, id, change);
+        }
+        if let Some(event) = event {
+            self.emit(&mut st, "foreground", id, event);
+        }
+        // Finch: a program that turned on mouse reports and quit without turning
+        // them off (an agent stopped with Ctrl+C) leaves the shell getting the
+        // wheel as text ("[<65;54;23M"). Back at the shell, they are turned off.
+        if foreground_changed && at_shell {
+            self.output(&mut st, id, MOUSE_OFF);
+        }
+        // Finch: agents that show their state only on screen (GigaCode, Qwen
+        // Code without title glyphs) are read here, so a state that stays
+        // on screen after the output stops is seen too.
+        let report = st.reg.terminals.get(&id).filter(|t| crate::title_status::reads_screen(t)).and_then(|t| {
+            let rows = st.screens.get(&id)?.screen_rows();
+            crate::title_status::infer_screen(t, &rows)
+        });
+        if let Some(report) = report {
+            self.report_status(&mut st, id, &[report]);
+        }
+        lookup.then_some((owner, started))
     }
 }
 

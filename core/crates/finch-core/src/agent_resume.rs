@@ -1,132 +1,166 @@
-//! Finch: kept terminals bring their agent back after a reboot or a core crash.
-//!
-//! A program that speaks OSC 7501/7577 says how to resume itself; coding agents
-//! don't. When a lost kept terminal was last running one of these agents (its
-//! saved foreground), recovery starts the agent again in the same folder and
-//! leaves the person's shell when it exits.
-//!
-//! GigaCode CLI (and Qwen Code, its base) comes back in the very session it was
-//! in: the core notes the session a running agent writes (`<base>/sessions/<pid>.json`,
-//! `note_session`) and recovery runs `--resume <id>`; `--continue` (the folder's
-//! latest session) only when no session was noted. It is known the way the status
-//! knows it (title_status.rs): by its name, the script a runtime runs, or the title
-//! it sets, so a GigaCode started through a wrapper or packed in one file comes back too.
+//! Kept terminals without an OSC 7577 command. Recover the agent in the
+//! interactive shell that can find it. A Finch launch survives even when
+//! the last foreground sample is missing or only shows a wrapper.
 
 use crate::foreground::Foreground;
+use crate::platform::{self, ProcessState};
 use crate::terminals::Terminal;
+use std::path::Path;
 
-/// The agents known by their process name and how each continues its latest session.
-const AGENTS: &[(&str, &str)] = &[
-    ("claude", "claude --continue"),
-    ("gigacode-qa", "gigacode-qa --continue"),
-    ("gigacode", "gigacode --continue"),
-    ("qwen", "qwen --continue"),
-    ("codex", "codex resume --last"),
-];
-
-/// Flags that pick a session; dropped from the old command before ours is added.
-const SESSION_FLAGS: &[&str] = &["--resume", "-r", "--session-id"];
-const SESSION_SWITCHES: &[&str] = &["--continue", "-c"];
-
-/// Which known agent ran in the foreground: by process name, or the script a
-/// runtime (node) was running.
-fn agent(fg: &Foreground) -> Option<&'static str> {
-    let words = std::iter::once(fg.name.as_str()).chain(fg.argv.iter().take(3).map(String::as_str));
-    for word in words {
-        let base = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
-        for (name, command) in AGENTS {
-            if base == *name || base.starts_with(&format!("{name}-")) || base.starts_with(&format!("{name}.")) {
-                return Some(command);
-            }
-        }
-    }
-    None
+fn name(word: &str) -> &str {
+    word.rsplit(['/', '\\']).next().unwrap_or(word)
 }
 
-fn quote(s: &str) -> String {
-    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:@%+,".contains(c)) {
-        s.to_owned()
+fn runtime(word: &str) -> bool {
+    matches!(name(word), "node" | "nodejs" | "bun" | "deno")
+}
+
+fn family(word: &str) -> bool {
+    matches!(name(word), "gigacode" | "gigacode-qa" | "gigacode-cli" | "gcli" | "qwen" | "qwen-code")
+}
+
+/// Only the fixed positional wrappers used by unix_agent_argv, never an
+/// arbitrary shell line containing the word "gigacode".
+fn launch(t: &Terminal) -> Option<(&[String], usize)> {
+    let [_, flags, script, _, command @ ..] = t.argv.as_slice() else { return None };
+    if t.agent_exited
+        || !matches!(flags.as_str(), "-ic" | "-lic")
+        || !matches!(
+            script.as_str(),
+            r#""$@"; exec "$0" -i"#
+                | r#""$@"; exec "$0" -li"#
+                | "command $argv[2..]; exec $argv[1] -i"
+                | "command $argv[2..]; exec $argv[1] -li"
+        )
+    {
+        return None;
+    }
+    let prefix = match command {
+        [env, marker, ..]
+            if env == "env" && (marker.starts_with("FINCH_TASK=") || marker.starts_with("FINCH_RUN=")) =>
+        {
+            2
+        }
+        _ => 0,
+    };
+    let program = command.get(prefix)?;
+    if family(program) {
+        Some((command, prefix + 1))
+    } else if runtime(program) && command.get(prefix + 1)?.split('/').any(|p| family(p.trim_start_matches('.'))) {
+        Some((command, prefix + 2))
     } else {
-        format!("'{}'", s.replace('\'', r"'\''"))
+        None
     }
 }
 
-fn is_runtime(word: &str) -> bool {
-    let base = word.rsplit(['/', '\\']).next().unwrap_or(word);
-    matches!(base, "node" | "nodejs" | "bun" | "deno")
+pub(crate) fn tracking(t: &Terminal) -> bool {
+    launch(t).is_some() || crate::title_status::app(t).is_some()
 }
 
-/// The agent's own arguments (model, approval mode, …) without the ones that picked a session.
-fn own_args(fg: &Foreground) -> Vec<String> {
-    let skip = if fg.argv.first().is_some_and(|a| is_runtime(a)) { 2 } else { 1 };
-    let mut out = Vec::new();
-    let mut it = fg.argv.iter().skip(skip);
-    while let Some(a) = it.next() {
-        if SESSION_SWITCHES.contains(&a.as_str()) {
-            continue;
+/// Preserve launch options, never replay a task. A session observed after
+/// /clear or /resume supersedes the one the user originally selected.
+fn continued(command: &[String], prefix: usize, session: Option<&str>) -> Vec<String> {
+    let mut out = command[..prefix].to_vec();
+    let mut selected = None;
+    let mut slash = false;
+    let mut args = command[prefix..].iter();
+    while let Some(arg) = args.next() {
+        let (flag, value) = arg.split_once('=').map_or((arg.as_str(), None), |(k, v)| (k, Some(v)));
+        let mut take = || value.or_else(|| args.next().map(String::as_str));
+        match flag {
+            "--continue" | "-c" => (),
+            "--resume" | "-r" | "--session-id" => selected = take(),
+            "-i" | "--prompt-interactive" | "-p" | "--prompt" => {
+                if let Some(id) = take().and_then(|s| s.strip_prefix("/resume ")) {
+                    slash = true;
+                    selected = Some(id);
+                }
+            }
+            _ => out.push(arg.clone()),
         }
-        if SESSION_FLAGS.contains(&a.as_str()) {
-            it.next();
-            continue;
-        }
-        if SESSION_FLAGS.iter().any(|f| a.starts_with(&format!("{f}="))) {
-            continue;
-        }
-        out.push(a.clone());
+    }
+    match session.or(selected).filter(|s| valid_id(s)) {
+        Some(id) if slash => out.extend(["-i".into(), format!("/resume {id}")]),
+        Some(id) => out.extend(["--resume".into(), id.to_owned()]),
+        None => out.push("--continue".into()),
     }
     out
 }
 
-/// The shell command that brings a GigaCode / Qwen Code agent back in its session:
-/// the app's own command when the shell has it (a wrapper keeps its setup), else the
-/// very program that ran.
-fn gigacode_family(app: &str, fg: &Foreground, session: Option<&str>) -> String {
-    let mut args: Vec<String> = own_args(fg);
-    match session {
-        Some(id) => args.extend(["--resume".to_owned(), id.to_owned()]),
-        None => args.push("--continue".to_owned()),
+fn foreground_command(fg: &Foreground, title: &str, session: Option<&str>) -> Option<Vec<String>> {
+    let first = fg.argv.first().map(String::as_str).unwrap_or(&fg.name);
+    let script = runtime(first) || matches!(name(first), "bash" | "sh" | "zsh");
+    let program = if script { fg.argv.get(1)?.as_str() } else { first };
+    for word in [&fg.name[..], program] {
+        let base = name(word).to_ascii_lowercase();
+        if base == "claude" || base.starts_with("claude-") || base == "claude.js" {
+            return Some(vec!["claude".into(), "--continue".into()]);
+        }
+        if base == "codex" || base.starts_with("codex-") || base == "codex.js" {
+            return Some(vec!["codex".into(), "resume".into(), "--last".into()]);
+        }
     }
-    let args = args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
-    let took = if fg.argv.first().is_some_and(|a| is_runtime(a)) { 2 } else { 1 };
-    let program: Vec<String> = fg.argv.iter().take(took).map(|a| quote(a)).collect();
-    let program = if program.is_empty() { quote(app) } else { program.join(" ") };
-    let app = quote(app);
-    format!("if command -v {app} >/dev/null 2>&1; then {app} {args}; else {program} {args}; fi")
+    let app = crate::title_status::app_for(fg, title)?;
+    // A title alone must never turn an unrelated command into shell code.
+    if !fg.argv.is_empty()
+        && (family(program)
+            || (runtime(first) && program.split('/').any(|p| family(p.trim_start_matches('.'))))
+            || (name(program) == "gc" && session.is_some()))
+    {
+        return Some(continued(&fg.argv, 1 + usize::from(script), session));
+    }
+    session.map(|id| continued(&[app.into()], 1, Some(id)))
 }
 
-/// The argv that resumes the agent through the person's shell, or None.
 pub fn argv(t: &Terminal, shell: &[String]) -> Option<Vec<String>> {
-    if cfg!(windows) {
+    let fg = t.foreground.as_ref().or(t.lost_foreground.as_ref());
+    if fg.is_some_and(crate::foreground::shell_root) {
         return None;
     }
-    let fg = t.foreground.as_ref().or(t.lost_foreground.as_ref())?;
-    let sh = shell.first()?.clone();
-    let family = crate::title_status::app(t).or_else(|| {
-        t.status.as_ref().and_then(|s| match s.app.as_str() {
-            "gigacode" => Some("gigacode"),
-            "gigacode-qa" => Some("gigacode-qa"),
-            "qwen" | "qwen-code" => Some("qwen"),
-            _ => None,
-        })
-    });
-    // Finch: a lost program's status is gone; its name still tells the family, and the
-    // family's command falls back to the very program that ran when the name isn't on PATH.
-    let family = family.or_else(|| match agent(fg)?.split(' ').next()? {
-        "gigacode" => Some("gigacode"),
-        "gigacode-qa" => Some("gigacode-qa"),
-        "qwen" => Some("qwen"),
-        _ => None,
-    });
-    let command = match family {
-        Some(app) => gigacode_family(app, fg, t.agent_session.as_deref()),
-        None => agent(fg)?.to_owned(),
+    let session = t.agent_session.as_deref();
+    let command = match launch(t) {
+        Some((cmd, prefix)) => continued(cmd, prefix, session),
+        None => foreground_command(fg?, &t.title, session)?,
     };
-    Some(vec![sh.clone(), "-lc".into(), format!("{command}; exec {} -l", quote(&sh))])
+    platform::agent_shell(shell, command)
 }
 
-/// The session the agent with process `pid` (or a program it started) writes now, from
-/// GigaCode's / Qwen Code's `<base>/sessions/<pid>.json`.
-pub fn session_of(pid: i32) -> Option<String> {
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 256 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
+fn read_session(path: &Path, pid: u32, started: u64) -> Option<String> {
+    // Ignore stale files left by a previous process with a recycled PID.
+    let meta = path.metadata().ok()?;
+    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    if !meta.is_file() || meta.len() > 65536 || mtime + 2000 < u128::from(started) {
+        return None;
+    }
+    let data: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    if data.get("pid").is_some_and(|p| p.as_u64() != Some(pid.into())) {
+        return None;
+    }
+    let id = data.get("sessionId")?.as_str()?;
+    valid_id(id).then(|| id.to_owned())
+}
+
+/// A wrapper may own the foreground process group while a child owns the
+/// session. Prefer the nearest live owner. Never pair sessions by folder.
+fn distance(mut pid: u32, root: u32) -> Option<usize> {
+    for depth in 1..=8 {
+        let ProcessState::Alive(p) = platform::resume_process(pid) else { return None };
+        if p.parent == root {
+            return Some(depth);
+        }
+        if p.parent <= 1 {
+            break;
+        }
+        pid = p.parent;
+    }
+    None
+}
+
+pub(crate) fn session_of(pid: u32, started: u64) -> Option<String> {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
     let mut bases = vec![home.join(".gigacode")];
     if let Ok(dir) = std::fs::read_dir(&home) {
@@ -138,80 +172,111 @@ pub fn session_of(pid: i32) -> Option<String> {
         }
     }
     bases.push(home.join(".qwen"));
+    let mut best = None;
+    let mut nearest = usize::MAX;
     for base in bases {
-        let Ok(text) = std::fs::read_to_string(base.join("sessions").join(format!("{pid}.json"))) else { continue };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-        if let Some(id) = v.get("sessionId").and_then(|s| s.as_str()).filter(|s| !s.is_empty() && !s.contains(['/', '\\', ' ']))
-        {
-            return Some(id.to_owned());
+        let sessions = base.join("sessions");
+        if let Some(id) = read_session(&sessions.join(format!("{pid}.json")), pid, started) {
+            return Some(id);
+        }
+        for file in std::fs::read_dir(sessions).into_iter().flatten().flatten() {
+            let path = file.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let Some(owner) = path.file_stem().and_then(|s| s.to_str()?.parse().ok()) else { continue };
+            if owner != pid
+                && let Some(id) = read_session(&path, owner, started)
+                && let Some(depth) = distance(owner, pid)
+                && depth <= nearest
+            {
+                best = (depth < nearest).then_some(id);
+                nearest = depth;
+            }
         }
     }
-    None
+    best
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::terminals::{NewTerminal, Registry};
 
-    fn term(fg_name: &str, argv: &[&str]) -> Terminal {
-        let mut r = crate::terminals::Registry::default();
-        let new = crate::terminals::NewTerminal { argv: vec!["sh".into()], cwd: "/".into(), ..Default::default() };
+    fn lost(name: &str, command: &[&str], title: &str, session: Option<&str>) -> Terminal {
+        let mut r = Registry::default();
+        let new = NewTerminal { argv: vec!["sh".into()], cwd: "/".into(), keep: true, ..Default::default() };
         let id = r.create(new, 0).unwrap();
-        let mut t = r.terminals.remove(&id).unwrap();
-        t.foreground = Some(Foreground { pid: 77, name: fg_name.into(), argv: argv.iter().map(|a| a.to_string()).collect(), cwd: "/".into() });
-        t
-    }
-
-    #[test]
-    fn known_agents_come_back_with_their_session() {
-        let shell = vec!["/bin/zsh".to_string(), "-l".to_string()];
-        let a = argv(&term("claude", &["claude"]), &shell).unwrap();
-        assert_eq!(a, ["/bin/zsh", "-lc", "claude --continue; exec /bin/zsh -l"]);
-        let t = term("vim", &["vim"]);
-        assert!(argv(&t, &shell).is_none());
-        let mut none = term("vim", &["vim"]);
-        none.foreground = None;
-        assert!(argv(&none, &shell).is_none());
-    }
-
-    #[test]
-    fn gigacode_comes_back_in_its_own_session_with_its_own_arguments() {
-        let shell = vec!["/bin/zsh".to_string()];
-        let mut t = term("node", &["node", "/opt/gigacode/cli.js", "-m", "GigaCode-Max", "--resume", "old"]);
-        t.agent_session = Some("abc-123".into());
-        let a = argv(&t, &shell).unwrap();
-        assert_eq!(
-            a[2],
-            "if command -v gigacode >/dev/null 2>&1; then gigacode -m GigaCode-Max --resume abc-123; \
-             else node /opt/gigacode/cli.js -m GigaCode-Max --resume abc-123; fi; exec /bin/zsh -l"
-        );
-        // No session noted: its folder's latest.
-        t.agent_session = None;
-        assert!(argv(&t, &shell).unwrap()[2].contains("gigacode -m GigaCode-Max --continue;"));
-    }
-
-    #[test]
-    fn a_wrapped_gigacode_known_by_its_title_comes_back_too() {
-        let shell = vec!["/bin/bash".to_string()];
-        let mut t = term("gc", &["/opt/corp/bin/gc", "--approval-mode", "default"]);
-        assert!(argv(&t, &shell).is_none(), "an unknown program stays a shell");
-        t.title = "GigaCode - autotests".into();
-        t.agent_session = Some("s1".into());
-        let a = argv(&t, &shell).unwrap();
-        assert!(a[2].contains("then gigacode --approval-mode default --resume s1; else /opt/corp/bin/gc --approval-mode default --resume s1; fi"), "{}", a[2]);
-    }
-
-    #[test]
-    fn a_lost_kept_agent_is_resumed_from_what_ran_in_front() {
-        let mut reg = crate::terminals::Registry::default();
-        let new = crate::terminals::NewTerminal { argv: vec!["zsh".into()], cwd: "/".into(), keep: true, ..Default::default() };
-        let id = reg.create(new, 0).unwrap();
-        let t = reg.terminals.get_mut(&id).unwrap();
-        t.foreground = Some(Foreground { pid: 77, name: "gigacode".into(), argv: vec!["gigacode".into()], cwd: "/w".into() });
-        reg.finish(id, None, None, "holder_lost", 1);
-        let t = &reg.terminals[&id];
+        let t = r.terminals.get_mut(&id).unwrap();
+        t.foreground = Some(Foreground {
+            pid: 77,
+            name: name.into(),
+            argv: command.iter().map(|a| a.to_string()).collect(),
+            cwd: "/w".into(),
+        });
+        t.title = title.into();
+        t.agent_session = session.map(str::to_owned);
+        r.finish(id, None, None, "holder_lost", 1);
+        let t = r.terminals.remove(&id).unwrap();
         assert!(t.is_live() && t.foreground.is_none());
-        let argv = argv(t, &["/bin/zsh".to_owned()]).expect("the agent comes back");
-        assert!(argv[2].contains("then gigacode --continue; else gigacode --continue"), "{argv:?}");
+        serde_json::from_slice(&serde_json::to_vec(&t).unwrap()).unwrap()
+    }
+
+    fn resume(t: &Terminal) -> Vec<String> {
+        let a = argv(t, &["/bin/zsh".into(), "-l".into()]).unwrap();
+        assert_eq!(&a[..4], ["/bin/zsh", "-lic", r#""$@"; exec "$0" -li"#, "/bin/zsh"]);
+        a[4..].to_vec()
+    }
+
+    #[test]
+    fn known_agents_come_back_but_other_programs_stay_shells() {
+        assert_eq!(resume(&lost("claude", &["claude"], "", None)), ["claude", "--continue"]);
+        assert_eq!(resume(&lost("codex", &["codex"], "", None)), ["codex", "resume", "--last"]);
+        assert_eq!(resume(&lost("gigacode", &["gigacode"], "", None)), ["gigacode", "--continue"]);
+        for t in [lost("vim", &["vim"], "", None), lost("sh", &["sh"], "GigaCode", Some("old"))] {
+            assert!(argv(&t, &["/bin/bash".into()]).is_none());
+        }
+    }
+
+    #[test]
+    fn runtime_and_title_still_identify_the_agent_after_loss() {
+        let t = lost("node", &["node", "/opt/gigacode/cli.js", "-m", "Max", "--resume", "old"], "", Some("abc"));
+        assert_eq!(resume(&t), ["node", "/opt/gigacode/cli.js", "-m", "Max", "--resume", "abc"]);
+        let t = lost("gc", &["/opt/corp/gc", "--approval-mode", "default"], "GigaCode - autotests", Some("s1"));
+        assert_eq!(resume(&t), ["/opt/corp/gc", "--approval-mode", "default", "--resume", "s1"]);
+    }
+
+    #[test]
+    fn keep_the_selected_id_even_before_a_pid_file_appears() {
+        let t = lost("gcli", &["gcli", "--resume=selected", "-i", "do this once"], "", None);
+        assert_eq!(resume(&t), ["gcli", "--resume", "selected"]);
+        let t = lost("gigacode", &["gigacode", "-i", "/resume selected"], "", None);
+        assert_eq!(resume(&t), ["gigacode", "-i", "/resume selected"]);
+    }
+
+    #[test]
+    fn only_the_known_launch_form_can_restore_a_command_without_foreground() {
+        let mut t = lost("sh", &["sh"], "", None);
+        t.lost_foreground = None;
+        t.argv = [
+            "/bin/bash",
+            "-ic",
+            r#""$@"; exec "$0" -i"#,
+            "/bin/bash",
+            "env",
+            "FINCH_TASK=c1",
+            "gigacode-qa",
+            "-m",
+            "$(false)",
+            "-i",
+            "once",
+            "-r",
+            "s1",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(resume(&t), ["env", "FINCH_TASK=c1", "gigacode-qa", "-m", "$(false)", "--resume", "s1"]);
+        t.argv[2] = "echo something".into();
+        assert!(argv(&t, &["/bin/bash".into()]).is_none());
     }
 }

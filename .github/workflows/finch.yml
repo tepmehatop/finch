@@ -108,6 +108,10 @@ jobs:
         run: |
           want="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$want" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $want"; exit 1; }
+      - name: Test agent recovery on native runners
+        if: matrix.os == 'linux' || matrix.triple == 'aarch64-apple-darwin'
+        working-directory: core
+        run: cargo test --locked -p finch-core --test agent_recovery
       - name: Build and pack
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}

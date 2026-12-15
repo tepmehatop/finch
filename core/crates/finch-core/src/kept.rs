@@ -113,18 +113,25 @@ impl Core {
                     (None, argv, cwd)
                 }
             };
+            // Keep the actual positional launch through another loss, including
+            // a failed spawn. The private OSC helper is always single-use.
+            let agent = launch.is_none() && argv != shell;
+            let resuming = launch.is_some() || agent;
             t.lost_foreground = None;
-            let resuming = launch.is_some();
+            t.agent_exited = false;
+            if !agent {
+                t.agent_session = None;
+            }
             let (env, scope, guard) = crate::api::terminal_env(&self, id, &cwd, env, resume.as_ref(), false);
             crate::api::apply_guard(t, &guard);
             if let Some(resume) = &mut resume {
-                resume.rearmed = resuming;
+                resume.rearmed = launch.is_some();
                 resume.launch = launch;
             }
             t.resume = resume;
             t.scope = Some(scope);
             t.holder = Some(instance);
-            t.argv = shell.clone();
+            t.argv = if agent { argv.clone() } else { shell.clone() };
             t.cwd = cwd.clone();
             t.template = None;
             t.reported = false;

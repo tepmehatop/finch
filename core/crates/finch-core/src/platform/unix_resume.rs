@@ -96,6 +96,27 @@ pub(crate) fn resume_process(pid: u32) -> ProcessState {
     })
 }
 
+/// Match the interactive profiles and positional arguments of Finch's + menu.
+pub(crate) fn agent_shell(shell: &[String], command: Vec<String>) -> Option<Vec<String>> {
+    let exe = shell.first()?;
+    let name = Path::new(exe).file_name()?.to_str()?;
+    let (startup, interactive) = interactive_flags(shell);
+    let (runner, script) = match name {
+        "fish" => (exe.clone(), format!("command $argv[2..]; exec $argv[1] {interactive}")),
+        "bash" | "zsh" | "sh" | "dash" | "ksh" => (exe.clone(), format!(r#""$@"; exec "$0" {interactive}"#)),
+        _ => ("/bin/sh".into(), r#""$@"; exec "$0" -i"#.into()),
+    };
+    let mut argv = vec![runner, startup.into(), script, exe.clone()];
+    argv.extend(command);
+    Some(argv)
+}
+
+fn interactive_flags(shell: &[String]) -> (&'static str, &'static str) {
+    let login =
+        cfg!(target_os = "macos") || shell[1..].iter().any(|s| matches!(s.as_str(), "-l" | "-li" | "-il" | "--login"));
+    if login { ("-lic", "-li") } else { ("-ic", "-i") }
+}
+
 pub(crate) fn resume_shell(shell: &[String], helper: &Path, file: &Path, first: bool) -> Option<Vec<String>> {
     let exe = shell.first()?;
     let name = Path::new(exe).file_name()?.to_str()?;
@@ -113,9 +134,7 @@ pub(crate) fn resume_shell(shell: &[String], helper: &Path, file: &Path, first: 
     if !shell[1..].iter().all(|s| matches!(s.as_str(), "-l" | "-i" | "-li" | "-il" | "--login")) {
         return None;
     }
-    let login =
-        cfg!(target_os = "macos") || shell[1..].iter().any(|s| matches!(s.as_str(), "-l" | "-li" | "-il" | "--login"));
-    let (startup, interactive) = if login { ("-lic", "-li") } else { ("-ic", "-i") };
+    let (startup, interactive) = interactive_flags(shell);
     Some(if name == "fish" {
         let script = if first {
             "exec \"$argv[1]\" __resume \"$argv[2]\" --first".into()

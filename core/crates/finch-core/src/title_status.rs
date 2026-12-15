@@ -17,7 +17,11 @@ const APPS: &[(&str, &str)] = &[("gigacode-qa", "gigacode-qa"), ("gigacode", "gi
 /// or, for a script runtime (node, bun), by any folder or file in the script's
 /// path (`~/.gigacode/bin/cli.js`, `node_modules/@x/gigacode-cli/dist/index.js`).
 pub(crate) fn app(t: &Terminal) -> Option<&'static str> {
-    let fg = t.foreground.as_ref()?;
+    app_for(t.foreground.as_ref()?, &t.title)
+}
+
+/// Recovery has the same evidence after the live foreground has been cleared.
+pub(crate) fn app_for(fg: &crate::foreground::Foreground, title: &str) -> Option<&'static str> {
     let base = |w: &str| w.rsplit(['/', '\\']).next().unwrap_or(w).trim_start_matches('.').to_ascii_lowercase();
     let named = |w: &str| APPS.iter().find(|(needle, _)| w.starts_with(needle)).map(|(_, app)| *app);
     if let Some(app) = named(&base(&fg.name)) {
@@ -47,7 +51,7 @@ pub(crate) fn app(t: &Terminal) -> Option<&'static str> {
         return None;
     }
     // Status glyphs and spaces before the name ("✦ Qwen - x"), then the name as a word.
-    let title = t.title.trim_start_matches(|c: char| c.is_whitespace() || !c.is_ascii()).to_lowercase();
+    let title = title.trim_start_matches(|c: char| c.is_whitespace() || !c.is_ascii()).to_lowercase();
     APPS.iter()
         .find(|(needle, _)| title.strip_prefix(needle).is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '-' && c != '_')))
         .map(|(_, app)| *app)
